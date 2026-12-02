@@ -52,6 +52,15 @@
 
     <details class="card">
       <summary><b>SKU Best Sellout</b> <span class="muted small">(opsional)</span></summary>
+      <div class="row" style="margin-bottom:8px">
+        <select id="soRange" class="inl">
+          <option value="lastweek">Minggu lalu (Sen–Min)</option>
+          <option value="7">7 hari sebelum tanggal visit</option>
+          <option value="month">Bulan ini s/d tanggal visit</option>
+        </select>
+        <button class="sm" id="fromSellout">📊 Ambil dari Sellout Konverter</button>
+      </div>
+      <div id="soPanel" class="small"></div>
       <div class="tablewrap"><table class="edit" id="skuT">
         <thead><tr><th>Brand</th><th>SKU</th><th>CPU</th><th>RAM</th><th>HDD</th><th>Price</th></tr></thead><tbody></tbody>
       </table></div>

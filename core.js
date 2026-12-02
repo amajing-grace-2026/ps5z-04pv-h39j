@@ -234,7 +234,67 @@
     return lines.join('\n');
   }
 
+  /* ---------- SKU Best Sellout dari Sellout Konverter (localStorage "so_reports_v1") ---------- */
+  function addDays(iso, n) {
+    var p = String(iso).split('-').map(Number), d = new Date(p[0], p[1] - 1, p[2] + n);
+    return todayStr(d);
+  }
+  /* rentang tanggal: 'lastweek' = Senin–Minggu minggu lalu, '7' = 7 hari sebelum tanggal visit, 'month' = bulan berjalan */
+  function soRange(iso, mode) {
+    if (mode === '7') return [addDays(iso, -7), addDays(iso, -1)];
+    if (mode === 'month') return [iso.slice(0, 8) + '01', iso];
+    var p = iso.split('-').map(Number), dow = (new Date(p[0], p[1] - 1, p[2]).getDay() + 6) % 7; // 0 = Senin
+    var mon = addDays(iso, -dow - 7);
+    return [mon, addDays(mon, 6)];
+  }
+  function ramHdd(text) {
+    var u = ' ' + String(text || '').toUpperCase() + ' ', ram = '', hdd = '', m;
+    if ((m = u.match(/\b(\d{1,2})\s*(?:GB)?\s*\/\s*(\d{3,4}|[12]\s*TB|[12]T)\b/))) {
+      ram = m[1] + 'GB'; hdd = /T/.test(m[2]) ? m[2].replace(/\s*TB?$/, '') + 'TB' : m[2] + 'GB';
+    }
+    if (!ram && (m = u.match(/\b(4|8|12|16|24|32|64)\s*GB\b(?!\s*SSD)/))) ram = m[1] + 'GB';
+    if (!hdd && (m = u.match(/\b(128|256|512|1024|2048)\s*GB\b|\b([12])\s*TB\b/))) hdd = m[1] ? m[1] + 'GB' : m[2] + 'TB';
+    return { ram: ram, hdd: hdd };
+  }
+  function cpuOf(text) {
+    var u = ' ' + String(text || '').toUpperCase() + ' ', m;
+    if ((m = u.match(/\b(?:CORE\s*)?ULTRA\s*([3579])\b/))) return 'Ultra ' + m[1];
+    if ((m = u.match(/\bCORE\s*I?\s*([3579])\b|\bI([3579])(?:[\s-]?\d{4,5}[A-Z]{0,2})?\b/))) return 'i' + (m[1] || m[2]);
+    if ((m = u.match(/\bRYZEN\s*(?:AI\s*)?([3579])\b|\bR([3579])(?:[\s-]?\d{4}[A-Z]{0,2})?\b/))) return 'R' + (m[1] || m[2]);
+    if (/CELERON|\bN\d{3,4}\b/.test(u)) return 'Celeron';
+    return '';
+  }
+  function skuName(src, brand) {
+    var s = String(src || '').replace(/\s+/g, ' ').trim();
+    s = s.replace(new RegExp('^' + brand.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b\\s*', 'i'), '');
+    s = s.replace(/\s*\(\s*\d{1,3}\s*(?:unit|pcs)?\s*\)\s*$/i, '').trim();
+    return s;
+  }
+  function bestSkus(reports, code, from, to) {
+    var groups = {}, nRep = 0;
+    (reports || []).forEach(function (rp) {
+      if (!rp || rp.storeCode !== code || rp.date < from || rp.date > to) return;
+      nRep++;
+      (rp.rows || []).forEach(function (r) {
+        var bi = SKU_BRANDS.findIndex(function (b) { return b.toLowerCase() === String(r.brand || '').toLowerCase(); });
+        if (bi < 0 || r.segment === 'ACCY') return;
+        var name = skuName(r.src, SKU_BRANDS[bi]);
+        if (!name) return;                                   // hanya "Lenovo: 2" tanpa tipe
+        var key = bi + '|' + norm(name).replace(/ /g, '');
+        var g = groups[key] || (groups[key] = { bi: bi, sku: name, cpu: '', qty: 0, text: '' });
+        if (!g.cpu && r.cpugpu && !/^(N\/A|-)$/i.test(r.cpugpu)) g.cpu = r.cpugpu;
+        g.qty += Number(r.qty) || 0;
+        g.text += ' ' + (r.src || '') + ' ' + (r.remarks2 || '');
+      });
+    });
+    var out = SKU_BRANDS.map(function () { return []; });
+    Object.keys(groups).forEach(function (k) { var g = groups[k], rh = ramHdd(g.text); g.ram = rh.ram; g.hdd = rh.hdd; if (!g.cpu) g.cpu = cpuOf(g.text); delete g.text; out[g.bi].push(g); });
+    out.forEach(function (l) { l.sort(function (a, b) { return b.qty - a.qty; }); });
+    return { reports: nRep, byBrand: out };
+  }
+
   global.VH = {
+    bestSkus: bestSkus, soRange: soRange, ramHdd: ramHdd,
     notulenToActivities: notulenToActivities,
     BRANDS: BRANDS, SKU_BRANDS: SKU_BRANDS, FL_SLOTS: FL_SLOTS,
     search: search, parseMaster: parseMaster, todayStr: todayStr, excelDate: excelDate, fmtDate: fmtDate,

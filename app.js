@@ -189,6 +189,46 @@
     $('act').value = last.act; saveDraft();
   };
 
+  /* ---------- SKU Best Sellout dari Sellout Konverter ----------
+   * Sellout Konverter menyimpan laporan WA di localStorage "so_reports_v1" (domain GitHub Pages yang sama). */
+  var soBest = null;
+  function soFillRow(i, g) {
+    var vals = g ? { sku: g.sku, cpu: g.cpu, ram: g.ram, hdd: g.hdd } : { sku: '', cpu: '', ram: '', hdd: '' };
+    Object.keys(vals).forEach(function (f) { var x = document.querySelector('[data-sku="' + i + '"][data-f="' + f + '"]'); if (x) x.value = vals[f] || ''; });
+  }
+  $('fromSellout').onclick = function () {
+    var panel = $('soPanel');
+    if (!picked) { toast('Pilih nama toko dulu.'); q.focus(); return; }
+    var reports = load('so_reports_v1', null);
+    if (!reports || !reports.length) {
+      panel.innerHTML = '<p class="muted">Belum ada data di Sellout Konverter pada HP/browser ini. Simpan laporan WA dulu di Sellout Konverter (dipasang dari browser yang sama).</p>';
+      return;
+    }
+    var rg = VH.soRange($('date').value || VH.todayStr(), $('soRange').value);
+    var res = VH.bestSkus(reports, picked[0], rg[0], rg[1]);
+    var period = VH.fmtDate(rg[0]) + ' s/d ' + VH.fmtDate(rg[1]);
+    if (!res.reports) {
+      var any = reports.some(function (r) { return r.storeCode === picked[0]; });
+      panel.innerHTML = '<p class="muted">' + (any ? 'Tidak ada laporan sellout toko ini di periode ' + period + '. Coba periode lain.'
+        : 'Toko ini tidak ada di Sellout Konverter (hanya toko yang punya laporan WA harian).') + '</p>';
+      return;
+    }
+    soBest = res.byBrand;
+    panel.innerHTML = '<p class="muted">' + res.reports + ' laporan, ' + period + '. Pilih SKU per merek (diurutkan dari qty terbanyak):</p>' +
+      '<div class="sogrid">' + VH.SKU_BRANDS.map(function (b, i) {
+        var l = soBest[i];
+        return '<label>' + b + '<select data-so="' + i + '">' + (l.length ? l.slice(0, 10).map(function (g, k) {
+          return '<option value="' + k + '">' + esc(g.sku) + ' — ' + g.qty + ' unit</option>';
+        }).join('') : '') + '<option value="">' + (l.length ? '(kosongkan)' : '(tidak ada tipe tercatat)') + '</option></select></label>';
+      }).join('') + '</div><p class="muted">Price tidak ada di laporan sellout, isi manual kalau perlu.</p>';
+    VH.SKU_BRANDS.forEach(function (b, i) { soFillRow(i, soBest[i][0]); });
+    saveDraft(); toast('SKU Best Sellout diisi dari Sellout Konverter.');
+  };
+  $('soPanel').addEventListener('change', function (e) {
+    var s = e.target.closest('[data-so]'); if (!s || !soBest) return;
+    var i = Number(s.dataset.so); soFillRow(i, s.value === '' ? null : soBest[i][Number(s.value)]); saveDraft();
+  });
+
   /* ---------- ambil dari Amajing Notulen ----------
    * Kedua aplikasi di-host di domain GitHub Pages yang sama, jadi database Notulen
    * (IndexedDB "amajing-notulen", tabel "rec") bisa dibaca langsung di browser yang sama. */
