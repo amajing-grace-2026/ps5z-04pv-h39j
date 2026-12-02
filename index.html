@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0b4f9c">
+<title>Laporan Visit Harian</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="ikon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><img src="ikon.svg" alt=""><div><b>Laporan Visit Harian</b><small>Isi per toko → simpan → download Excel di akhir hari</small></div></div>
+  <nav class="tabs" id="tabs">
+    <button data-tab="isi" class="on">Isi Laporan</button>
+    <button data-tab="simpan">Tersimpan <span id="cnt" class="pill">0</span></button>
+    <button data-tab="set">Pengaturan</button>
+  </nav>
+</header>
+
+<main>
+  <!-- ============ ISI ============ -->
+  <section id="tab-isi" class="tab on">
+    <div id="editBanner" class="tag hide">Sedang mengedit laporan tersimpan. <button class="sm" id="cancelEdit">Batal edit</button></div>
+    <div class="card">
+      <div class="grid2">
+        <label>Store name
+          <div class="ac">
+            <input id="storeQ" autocomplete="off" placeholder="Ketik nama toko, mis. calosa panjaitan">
+            <div id="sugg" class="sugg hide" role="listbox"></div>
+          </div>
+        </label>
+        <label>Tanggal
+          <input type="date" id="date">
+        </label>
+      </div>
+      <div class="row info">
+        <span>Store Code: <b id="code">-</b></span>
+        <span>Grade: <b id="grade">-</b></span>
+        <span id="srcNote" class="muted small"></span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="row between"><h2>Display Qty</h2><span id="dispNote" class="small muted"></span></div>
+      <div class="qgrid" id="disp"></div>
+      <div class="row between" style="margin-top:14px"><h2>SellOut Qty (last week)</h2><span id="sellNote" class="small muted"></span></div>
+      <div class="qgrid" id="sell"></div>
+    </div>
+
+    <details class="card">
+      <summary><b>SKU Best Sellout</b> <span class="muted small">(opsional)</span></summary>
+      <div class="tablewrap"><table class="edit" id="skuT">
+        <thead><tr><th>Brand</th><th>SKU</th><th>CPU</th><th>RAM</th><th>HDD</th><th>Price</th></tr></thead><tbody></tbody>
+      </table></div>
+    </details>
+
+    <details class="card">
+      <summary><b>Frontliner Upload</b> <span class="muted small">(opsional, maks 7)</span></summary>
+      <div class="tablewrap"><table class="edit" id="flT">
+        <thead><tr><th>ID Frontliner</th><th>University</th><th>Upload</th><th></th></tr></thead><tbody></tbody>
+      </table></div>
+      <button class="sm" id="addFl">+ Tambah frontliner</button>
+    </details>
+
+    <div class="card">
+      <label>Activities (dealer update)
+        <textarea id="act" rows="6" placeholder="- Market Update&#10;- Push to buy ...&#10;- Remind ASUS NB ... Program"></textarea>
+      </label>
+      <div class="row" style="margin:-4px 0 10px">
+        <button class="sm" id="fromNotulen">🎙 Ambil dari Amajing Notulen</button>
+        <button class="sm" id="lastAct">Pakai aktivitas dari laporan terakhir</button>
+      </div>
+      <label>Support needed <textarea id="support" rows="2"></textarea></label>
+      <label>Feedback <textarea id="feedback" rows="2"></textarea></label>
+      <label>Competitor's activity <textarea id="comp" rows="2"></textarea></label>
+      <label>Photo Visit (link) <input id="photo" type="url" placeholder="https://..."></label>
+      <div class="row">
+        <button class="primary save big" id="saveBtn">Simpan</button>
+        <button id="resetBtn">Kosongkan form</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ TERSIMPAN ============ -->
+  <section id="tab-simpan" class="tab">
+    <div class="card">
+      <div class="grid2 even">
+        <label>Tanggal <input type="date" id="listDate"></label>
+        <label>Format Excel
+          <select id="mode">
+            <option value="sheet">1 toko = 1 sheet</option>
+            <option value="stack">Semua toko ditumpuk di 1 sheet</option>
+          </select>
+        </label>
+      </div>
+      <div class="row"><button class="primary" id="dlBtn">Download Excel tanggal ini</button><span id="listInfo" class="muted small"></span></div>
+    </div>
+    <div id="list"></div>
+  </section>
+
+  <!-- ============ PENGATURAN ============ -->
+  <section id="tab-set" class="tab">
+    <div class="card">
+      <h2>Data Display &amp; Sellout</h2>
+      <p class="small muted" id="srcInfo"></p>
+      <label class="filebtn drop"><input type="file" id="masterFile" accept=".xlsx"><span class="dz-t">Ganti dengan file Excel terbaru</span><span class="dz-s">Format sama seperti "Display dan sellout.xlsx" (Store ID, Store Name, Grading, Display Qty, SellOut Qty)</span></label>
+      <button class="sm" id="resetMaster">Kembali ke data bawaan</button>
+    </div>
+    <div class="card">
+      <h2>Cadangan</h2>
+      <p class="small muted">Laporan disimpan di browser HP/laptop ini. Buat cadangan kalau mau pindah perangkat.</p>
+      <div class="row">
+        <button id="backup">Download cadangan (.json)</button>
+        <label class="filebtn">Pulihkan dari cadangan<input type="file" id="restore" accept=".json"></label>
+      </div>
+    </div>
+  </section>
+</main>
+<dialog id="notDlg" class="dlg">
+  <div class="row between"><h2>Ambil dari Amajing Notulen</h2><button class="sm" id="notClose">Tutup</button></div>
+  <div id="notStep1">
+    <p class="small muted">Rekam obrolan dengan dealer di Amajing Notulen (sampai ringkasan jadi), lalu pilih rekamannya di sini. <a id="notOpen" target="_blank" rel="noopener">Buka Amajing Notulen ↗</a></p>
+    <div id="notList"></div>
+    <label class="filebtn drop"><input type="file" id="notFile" accept=".json"><span class="dz-t">Atau pilih file data.json</span><span class="dz-s">dari folder "Amajing Notulen" → folder rekaman</span></label>
+  </div>
+  <div id="notStep2" class="hide">
+    <p class="small muted" id="notTitle"></p>
+    <label>Hasil untuk Activities (bisa diedit dulu)
+      <textarea id="notText" rows="10"></textarea>
+    </label>
+    <div class="row">
+      <button class="primary" id="notReplace">Ganti isi Activities</button>
+      <button id="notAppend">Tambahkan di bawah</button>
+      <button class="sm" id="notBack">← Pilih rekaman lain</button>
+    </div>
+  </div>
+</dialog>
+<div class="toast" id="toast"></div>
+
+<script src="stores.js"></script>
+<script src="core.js"></script>
+<script src="xlsx.js"></script>
+<script src="xlsx-read.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
