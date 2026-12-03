@@ -293,7 +293,88 @@
     return { reports: nRep, byBrand: out };
   }
 
+  /* ---------- Frontliner dari List_ID.xlsx ----------
+   * Sheet "List ID": Login ID, First Name, AM, Store (teks bebas) -> dicocokkan ke master toko.
+   * Sheet "Report_Upload": MONTH, PROMOTER_ID, SERIAL_NUMBER... -> jumlah upload per bulan per ID.
+   * Nomor HP / Gopay / email sengaja TIDAK disimpan. */
+  var STOP = { computer: 1, komputer: 1, com: 1, comp: 1, computers: 1, store: 1, laptop: 1, gadget: 1, cv: 1, pt: 1, dan: 1, and: 1, the: 1, by: 1, kab: 1, kota: 1, jl: 1, jalan: 1 };
+  function toks(s) { return norm(s).split(' ').filter(function (w) { return w.length > 1 && !STOP[w]; }); }
+  function matchStore(text, stores) {
+    var t = norm(text); if (!t) return null;
+    var exact = stores.filter(function (s) { return norm(s[1]) === t; });
+    if (exact.length === 1) return exact[0];
+    var parts = String(text).split(/\s+-\s*|\s*-\s+/), head = toks(parts[0]), all = toks(text);
+    var best = null, second = 0;
+    stores.forEach(function (s) {
+      var sp = String(s[1]).split(' - '), sh = toks(sp[0]), sa = toks(s[1]), sc = 0;
+      head.forEach(function (w) { if (sh.indexOf(w) >= 0) sc += 2; });
+      all.forEach(function (w) { if (sa.indexOf(w) >= 0) sc += 1; });
+      if (head.length && sh.length && head[0] !== sh[0] && sh.indexOf(head[0]) < 0) sc -= 2;   // nama toko utama beda
+      var rest = toks(parts.slice(1).join(' ')), srest = toks(sp.slice(1).join(' '));
+      if (rest.length && srest.length && !rest.some(function (w) { return srest.indexOf(w) >= 0; })) sc -= 3;   // lokasi beda
+      if (!best || sc > best.sc) { second = best ? best.sc : 0; best = { s: s, sc: sc }; }
+      else if (sc > second) second = sc;
+    });
+    return best && best.sc >= 4 && best.sc > second ? best.s : null;
+  }
+  function xdate(v) {                         // nomor seri Excel / teks tanggal -> 'YYYY-MM-DD'
+    if (v == null || v === '') return '';
+    if (typeof v === 'number' || /^\d{5}(\.\d+)?$/.test(String(v))) {
+      var d = new Date(Date.UTC(1899, 11, 30) + Math.floor(Number(v)) * 86400000);
+      return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0');
+    }
+    var m = String(v).match(/(\d{4})-(\d{2})-(\d{2})/); return m ? m[1] + '-' + m[2] + '-' + m[3] : '';
+  }
+  function findHeader(rows, need) {
+    for (var r = 0; r < Math.min(rows.length, 10); r++) {
+      var n = (rows[r] || []).map(norm), idx = {};
+      var ok = Object.keys(need).every(function (k) {
+        var i = n.findIndex(function (x) { return need[k].indexOf(x) >= 0; }); idx[k] = i; return i >= 0;
+      });
+      if (ok) return { r: r, idx: idx };
+    }
+    return null;
+  }
+  function parseFL(sheets, stores) {
+    var list = [], uploads = {}, dates = [];
+    sheets.forEach(function (sh) {
+      var h = findHeader(sh.rows, { id: ['login id', 'promoter id', 'id'], name: ['first name', 'nama'], store: ['store', 'toko'] });
+      if (h) {
+        var amI = (sh.rows[h.r] || []).map(norm).indexOf('am');
+        for (var r = h.r + 1; r < sh.rows.length; r++) {
+          var x = sh.rows[r] || [], id = String(x[h.idx.id] == null ? '' : x[h.idx.id]).trim();
+          if (!id) continue;
+          var st = String(x[h.idx.store] == null ? '' : x[h.idx.store]).trim(), m = matchStore(st, stores);
+          list.push({ id: id, name: String(x[h.idx.name] || '').trim(), store: st, am: amI >= 0 ? String(x[amI] || '').trim() : '', code: m ? m[0] : '' });
+        }
+        return;
+      }
+      var u = findHeader(sh.rows, { id: ['promoter id'], sn: ['serial number', 'serial no'] });
+      if (!u) return;
+      var hdr = (sh.rows[u.r] || []).map(norm), mi = hdr.indexOf('month'), di = hdr.findIndex(function (x) { return /register date/.test(x); });
+      for (var j = u.r + 1; j < sh.rows.length; j++) {
+        var y = sh.rows[j] || [], pid = String(y[u.idx.id] == null ? '' : y[u.idx.id]).trim();
+        if (!pid || y[u.idx.sn] == null || y[u.idx.sn] === '') continue;
+        var dd = di >= 0 ? xdate(y[di]) : '', mo = (mi >= 0 ? xdate(y[mi]) : '') || dd;
+        mo = mo ? mo.slice(0, 7) : '?';
+        var b = uploads[mo] || (uploads[mo] = {});
+        b[pid] = (b[pid] || 0) + 1;
+        if (dd) dates.push(dd);
+      }
+    });
+    dates.sort();
+    return { list: list, uploads: uploads, from: dates[0] || '', to: dates[dates.length - 1] || '' };
+  }
+  /* bulan upload yang dipakai: bulan tanggal visit kalau ada, kalau tidak bulan terakhir di file */
+  function flMonth(fl, iso) {
+    var ms = Object.keys((fl && fl.uploads) || {}).filter(function (m) { return m !== '?'; }).sort();
+    if (!ms.length) return Object.keys((fl && fl.uploads) || {})[0] || '';
+    var want = String(iso || '').slice(0, 7);
+    return ms.indexOf(want) >= 0 ? want : ms[ms.length - 1];
+  }
+
   global.VH = {
+    parseFL: parseFL, matchStore: matchStore, flMonth: flMonth,
     bestSkus: bestSkus, soRange: soRange, ramHdd: ramHdd,
     notulenToActivities: notulenToActivities,
     BRANDS: BRANDS, SKU_BRANDS: SKU_BRANDS, FL_SLOTS: FL_SLOTS,

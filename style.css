@@ -118,3 +118,5 @@ select.inl { width: auto; display: inline-block; margin: 0; padding: 5px 8px; fo
 @media (min-width: 720px) { .sogrid { grid-template-columns: 1fr 1fr; } }
 .sogrid label { margin: 0; font-weight: 600; color: var(--ink); }
 .sogrid select { font-weight: 400; font-size: 13px; padding: 5px 6px; }
+#flT small { display: block; font-size: 11.5px; margin-top: 2px; }
+#flSearchBox input { margin: 0; padding: 6px 8px; font-size: 13px; }

@@ -53,13 +53,44 @@
   }).join('');
   function renderFl(list) {
     $('flT').querySelector('tbody').innerHTML = list.map(function (f, i) {
-      return '<tr><td><input data-fl="' + i + '" data-f="id" value="' + esc(f.id) + '" placeholder="ID2502A0102"></td>' +
+      var who = flById(f.id);
+      return '<tr><td><input data-fl="' + i + '" data-f="id" value="' + esc(f.id) + '" placeholder="ID2502A0102">' +
+        (who ? '<small class="muted">' + esc(who.name) + (who.code === (picked && picked[0]) ? '' : ' · ' + esc(who.store)) + '</small>' : '') + '</td>' +
         '<td><select data-fl="' + i + '" data-f="uni"><option value=""></option><option' + (f.uni === 'Y' ? ' selected' : '') + '>Y</option><option' + (f.uni === 'N' ? ' selected' : '') + '>N</option></select></td>' +
         '<td><input data-fl="' + i + '" data-f="upl" type="number" min="0" inputmode="numeric" value="' + esc(f.upl) + '"></td>' +
         '<td><button class="sm danger" data-delfl="' + i + '">Hapus</button></td></tr>';
     }).join('');
     $('addFl').disabled = list.length >= VH.FL_SLOTS;
   }
+  /* ---- data frontliner (List_ID.xlsx), disimpan di HP ini saja ---- */
+  var K_FL = 'vh_fl_v1', flData = load(K_FL, null);
+  function flById(id) { if (!flData || !id) return null; for (var i = 0; i < flData.list.length; i++) if (flData.list[i].id === id) return flData.list[i]; return null; }
+  function flCount(id) { var m = VH.flMonth(flData, $('date').value); return flData && m && flData.uploads[m] ? (flData.uploads[m][id] || 0) : 0; }
+  function flMonthLabel() { var m = VH.flMonth(flData, $('date').value); if (!m || m === '?') return ''; var p = m.split('-'); return ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'][+p[1] - 1] + ' ' + p[0]; }
+  function flAuto(code) {
+    if (!flData) { $('flNote').textContent = 'Upload List_ID.xlsx di menu Pengaturan supaya frontliner toko terisi otomatis.'; return; }
+    var l = flData.list.filter(function (x) { return x.code === code; }).slice(0, VH.FL_SLOTS);
+    renderFl(l.map(function (x) { return { id: x.id, uni: '', upl: flCount(x.id) }; }));
+    $('flNote').textContent = l.length ? l.length + ' frontliner dari List_ID · upload bulan ' + flMonthLabel() + ' · University isi manual.'
+      : 'Tidak ada frontliner toko ini di List_ID. Cari di bawah kalau ada (mis. nama toko ditulis beda).';
+  }
+  var flQ = $('flSearch'), flS = $('flSugg'), flRes = [];
+  flQ.addEventListener('input', function () {
+    var w = VH.norm(flQ.value).split(' ').filter(Boolean);
+    if (!flData || !w.length) { flS.classList.add('hide'); if (!flData && w.length) toast('Upload List_ID.xlsx di Pengaturan dulu.'); return; }
+    flRes = flData.list.filter(function (x) { var h = VH.norm(x.id + ' ' + x.name + ' ' + x.store); return w.every(function (k) { return h.indexOf(k) >= 0; }); }).slice(0, 8);
+    flS.innerHTML = flRes.length ? flRes.map(function (x, i) { return '<button type="button" data-k="' + i + '">' + esc(x.id + ' – ' + x.name) + '<small>' + esc(x.store) + ' · upload ' + flCount(x.id) + '</small></button>'; }).join('') : '<div class="none">Tidak ketemu.</div>';
+    flS.classList.remove('hide');
+  });
+  flS.addEventListener('mousedown', function (e) { e.preventDefault(); });
+  flS.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-k]'); if (!b) return;
+    var x = flRes[Number(b.dataset.k)], l = readFl().filter(function (f) { return f.id || f.uni || f.upl; });
+    if (l.some(function (f) { return f.id === x.id; })) { toast('Frontliner ini sudah ada.'); return; }
+    if (l.length >= VH.FL_SLOTS) { toast('Maksimal ' + VH.FL_SLOTS + ' frontliner.'); return; }
+    l.push({ id: x.id, uni: '', upl: flCount(x.id) }); renderFl(l); flQ.value = ''; flS.classList.add('hide'); saveDraft();
+  });
+  document.addEventListener('click', function (e) { if (!e.target.closest('#flSearchBox')) flS.classList.add('hide'); });
   function readFl() {
     var out = [];
     document.querySelectorAll('#flT tbody tr').forEach(function (tr) {
@@ -107,6 +138,7 @@
     fillQty('disp', s[3]); fillQty('sell', s[4]);
     $('dispNote').textContent = s[3] ? 'dari Excel – bisa diubah' : 'tidak ada di Excel – isi manual';
     $('sellNote').textContent = s[4] ? 'dari Excel – bisa diubah' : 'tidak ada di Excel – isi manual';
+    flAuto(s[0]);
     saveDraft();
   }
   function fillQty(id, arr) {
@@ -339,7 +371,26 @@
     $('srcInfo').textContent = 'Sumber: ' + srcName() + (master ? ' (diunggah ' + new Date(master.at).toLocaleString('id-ID') + ')' : ' (bawaan)') +
       ' · ' + s.length + ' toko · ' + d + ' punya Display · ' + so + ' punya Sellout.';
     $('resetMaster').classList.toggle('hide', !master);
+    if (flData) {
+      var mine = flData.list.filter(function (x) { return x.code; }).length;
+      $('flInfo').textContent = 'Sumber: ' + flData.source + ' (diunggah ' + new Date(flData.at).toLocaleString('id-ID') + ') · ' + flData.list.length + ' frontliner, ' +
+        mine + ' cocok dengan toko di master · upload ' + (flData.from ? VH.fmtDate(flData.from) + ' s/d ' + VH.fmtDate(flData.to) : '-') + '.';
+    } else $('flInfo').textContent = 'Belum ada data frontliner.';
+    $('flClear').classList.toggle('hide', !flData);
   }
+  $('flFile').addEventListener('change', function () {
+    var f = this.files[0]; this.value = ''; if (!f) return;
+    f.arrayBuffer().then(XLSXR.read).then(function (sheets) {
+      var d = VH.parseFL(sheets, stores());
+      if (!d.list.length) throw new Error('Sheet "List ID" (Login ID, First Name, Store) tidak ketemu.');
+      flData = { source: f.name, at: Date.now(), list: d.list, uploads: d.uploads, from: d.from, to: d.to };
+      store(K_FL, flData); renderSet();
+      var mo = Object.keys(d.uploads).length;
+      toast(d.list.length + ' frontliner dimuat' + (mo ? '' : ' (tanpa data upload)') + '.');
+      if (picked && !readFl().some(function (x) { return x.id || x.upl; })) flAuto(picked[0]);
+    }).catch(function (e) { alert('Gagal membaca file: ' + e.message); });
+  });
+  $('flClear').onclick = function () { if (confirm('Hapus data frontliner dari HP ini?')) { flData = null; localStorage.removeItem(K_FL); renderSet(); } };
   $('masterFile').addEventListener('change', function () {
     var f = this.files[0]; this.value = ''; if (!f) return;
     f.arrayBuffer().then(XLSXR.read).then(function (sheets) {

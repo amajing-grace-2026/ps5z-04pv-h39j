@@ -68,10 +68,17 @@
 
     <details class="card">
       <summary><b>Frontliner Upload</b> <span class="muted small">(opsional, maks 7)</span></summary>
+      <p id="flNote" class="small muted"></p>
       <div class="tablewrap"><table class="edit" id="flT">
         <thead><tr><th>ID Frontliner</th><th>University</th><th>Upload</th><th></th></tr></thead><tbody></tbody>
       </table></div>
-      <button class="sm" id="addFl">+ Tambah frontliner</button>
+      <div class="row">
+        <button class="sm" id="addFl">+ Baris kosong</button>
+        <div class="ac grow" id="flSearchBox">
+          <input id="flSearch" autocomplete="off" placeholder="Cari frontliner (ID / nama / toko) untuk ditambahkan">
+          <div id="flSugg" class="sugg hide"></div>
+        </div>
+      </div>
     </details>
 
     <div class="card">
@@ -117,6 +124,12 @@
       <p class="small muted" id="srcInfo"></p>
       <label class="filebtn drop"><input type="file" id="masterFile" accept=".xlsx"><span class="dz-t">Ganti dengan file Excel terbaru</span><span class="dz-s">Format sama seperti "Display dan sellout.xlsx" (Store ID, Store Name, Grading, Display Qty, SellOut Qty)</span></label>
       <button class="sm" id="resetMaster">Kembali ke data bawaan</button>
+    </div>
+    <div class="card">
+      <h2>Data Frontliner (FL Upload)</h2>
+      <p class="small muted" id="flInfo"></p>
+      <label class="filebtn drop"><input type="file" id="flFile" accept=".xlsx"><span class="dz-t">Upload List_ID.xlsx</span><span class="dz-s">Sheet "List ID" (Login ID, First Name, AM, Store) + "Report_Upload" (PROMOTER_ID, SERIAL_NUMBER). Hanya ID, nama, toko & jumlah upload yang disimpan di HP ini — nomor HP, Gopay & email tidak disimpan.</span></label>
+      <button class="sm" id="flClear">Hapus data frontliner</button>
     </div>
     <div class="card">
       <h2>Cadangan</h2>
