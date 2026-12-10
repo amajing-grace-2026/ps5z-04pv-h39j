@@ -373,7 +373,71 @@
     return ms.indexOf(want) >= 0 ? want : ms[ms.length - 1];
   }
 
+  /* ---------- Data upload iChannel (report "Frontliner Weekly", sheet Raw) ----------
+   * 1 baris = 1 serial yang di-upload frontliner. Disimpan ringkas: hanya toko yang ada di master. */
+  var IC_COLS = {
+    id: /^ID$|^PROMOTER[ _]?ID$|^LOGIN[ _]?ID$/i, sn: /^SERIAL[ _]?(NUMBER|NO)$/i, model: /^RP[ _]MODEL[ _]NAME$|^MODEL[ _]NAME$/i,
+    '?desc': /^DESCRIPTION$/i, '?prod': /^PRODUCT[ _]NAME$/i, '?seg': /^Segment$/i, '?code': /^Store[ _]Code$/i, '?store': /^Store$/i,
+    '?first': /^FIRST[ _]NAME$/i, '?last': /^LAST[ _]NAME$/i,
+    '?ldate': /^Local[ _]REGISTER[ _]DATE/i, '?rdate': /^REGISTER[ _]DATE/i, '?sdate': /^Submit date$/i
+  };
+  /* "AS E1404F 7520U/0005DA/16G/UI//..." -> cpu kode, ram, ssd */
+  function icSpec(desc, seg) {
+    var p = String(desc || '').split('/'), head = (p[0] || '').trim().split(/\s+/), code = head.length > 2 ? head[head.length - 1] : '';
+    var ram = '', ssd = '', m;
+    p.slice(1, 5).forEach(function (t) {
+      t = t.trim().toUpperCase();
+      if (!ssd && (m = /^0*T?([125])D[A-Z]$|^([125])DZ$/.exec(t))) { var d = m[1] || m[2]; ssd = d === '1' ? '1TB' : d === '2' ? '256GB' : '512GB'; }
+      else if (!ram && (m = /^(4|8|12|16|24|32|48|64)G?$/.exec(t))) ram = m[1] + 'GB';
+    });
+    var fam = String(seg || '').replace(/^(Intel|AMD)\s+/i, '').replace(/^Core I/, 'Core i');
+    if (!/^(Core|Ryzen|Celeron|Athlon|Pentium|Snapdragon)/i.test(fam)) fam = '';
+    if (/^SILVER/i.test(code)) code = 'Silver';
+    return { cpu: (fam ? fam.replace(/\/.*$/, '') + ' ' : '') + code, ram: ram, ssd: ssd };
+  }
+  /* rows dari XLSXR.table(buf, VH.IC_COLS); fl = data List_ID (opsional) untuk toko yang kodenya kosong */
+  function parseIChannel(rows, stores, fl) {
+    var codes = {}, byFl = {}, out = [], names = {}, seen = {}, dates = [], skipped = 0;
+    stores.forEach(function (s) { codes[s[0]] = 1; });
+    ((fl && fl.list) || []).forEach(function (x) { if (x.code) byFl[x.id] = x.code; });
+    rows.forEach(function (r) {
+      var id = String(r.id || '').trim(), sn = String(r.sn || '').trim();
+      if (!id || !sn) return;
+      var code = String(r.code || '').trim();
+      if (!codes[code]) code = byFl[id] || '';
+      if (!codes[code]) { skipped++; return; }
+      var date = xdate(r.ldate) || xdate(r.rdate) || xdate(r.sdate);
+      if (!date || seen[id + '|' + sn]) return;
+      seen[id + '|' + sn] = 1;
+      var prod = String(r.prod || ''), acc = /ACCESSORY|OTHER/i.test(prod) || !r.model, sp = acc ? { cpu: '', ram: '', ssd: '' } : icSpec(r.desc, r.seg);
+      out.push([date, code, id, acc ? '' : String(r.model).trim(), sp.cpu, sp.ram, sp.ssd]);
+      if (!names[id]) names[id] = [String(r.first || '').trim(), String(r.last || '').replace(/^\.$/, '').trim()].join(' ').trim();
+      dates.push(date);
+    });
+    dates.sort();
+    return { rows: out, names: names, from: dates[0] || '', to: dates[dates.length - 1] || '', skipped: skipped };
+  }
+  /* SKU Asus terbanyak di toko & rentang tanggal */
+  function icBestAsus(ic, code, from, to) {
+    var g = {}, n = 0;
+    ic.rows.forEach(function (r) {
+      if (r[1] !== code || r[0] < from || r[0] > to || !r[3]) return;
+      n++; var k = r[3], x = g[k] || (g[k] = { sku: k, cpu: r[4], ram: r[5], hdd: r[6], qty: 0 }); x.qty++;
+    });
+    return { units: n, list: Object.keys(g).map(function (k) { return g[k]; }).sort(function (a, b) { return b.qty - a.qty || (a.sku < b.sku ? -1 : 1); }) };
+  }
+  /* frontliner yang pernah upload di toko ini + jumlah upload per ID di rentang tanggal */
+  function icFl(ic, code, from, to) {
+    var ids = [], cnt = {};
+    ic.rows.forEach(function (r) {
+      if (r[1] === code && ids.indexOf(r[2]) < 0) ids.push(r[2]);
+      if (r[0] >= from && r[0] <= to) cnt[r[2]] = (cnt[r[2]] || 0) + 1;
+    });
+    return { ids: ids, count: cnt };
+  }
+
   global.VH = {
+    IC_COLS: IC_COLS, icSpec: icSpec, parseIChannel: parseIChannel, icBestAsus: icBestAsus, icFl: icFl,
     parseFL: parseFL, matchStore: matchStore, flMonth: flMonth,
     bestSkus: bestSkus, soRange: soRange, ramHdd: ramHdd,
     notulenToActivities: notulenToActivities,

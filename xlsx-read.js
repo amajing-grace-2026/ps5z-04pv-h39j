@@ -99,5 +99,68 @@
     return [{ name: 'CSV', rows: rows.map(function (r) { return r.map(function (v) { v = v.trim(); return v === '' ? null : (/^-?\d+(\.\d+)?$/.test(v) ? Number(v) : v); }); }) }];
   }
 
-  global.XLSXR = { read: read, readCsv: readCsv };
+  /* ---- pembaca cepat untuk file besar (mis. report iChannel, sheet 50MB+) ----
+   * Tanpa DOMParser: baris & sel dibaca dengan regex, dan hanya kolom yang dicari yang disimpan.
+   * cols = { kunci: /regex judul kolom/ }, kunci berawalan '?' boleh tidak ada.
+   * Hasil: { sheet, rows: [{kunci: nilai}] } dari sheet pertama yang punya semua kolom wajib. */
+  function unesc(s) {
+    return s.indexOf('&') < 0 ? s : s.replace(/&(lt|gt|amp|quot|apos|#\d+|#x[0-9a-f]+);/gi, function (m, e) {
+      var k = e.toLowerCase(); return k === 'lt' ? '<' : k === 'gt' ? '>' : k === 'amp' ? '&' : k === 'quot' ? '"' : k === 'apos' ? "'" :
+        String.fromCharCode(k.charAt(1) === 'x' ? parseInt(k.slice(2), 16) : parseInt(k.slice(1), 10));
+    });
+  }
+  function eachRow(xs, cb) {   // cb(cellsArray) -> false untuk berhenti
+    var re = /<row\b[^>]*>([\s\S]*?)<\/row>|<row\b[^>]*\/>/g, ce = /<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g, m, c;
+    while ((m = re.exec(xs))) {
+      var out = [], inner = m[1] || '', n = 0;
+      ce.lastIndex = 0;
+      while ((c = ce.exec(inner))) {
+        var at = c[1], body = c[2] || '', r = /\br="([A-Z]+)/.exec(at), t = /\bt="(\w+)"/.exec(at), ci = r ? colIndex(r[1]) : n;
+        n = ci + 1;
+        var v = /<v>([\s\S]*?)<\/v>/.exec(body), val = null;
+        if (t && t[1] === 'inlineStr') { var ts = body.match(/<t[^>]*>[\s\S]*?<\/t>/g); val = ts ? unesc(ts.map(function (x) { return x.replace(/<[^>]+>/g, ''); }).join('')) : null; }
+        else if (v) val = t ? (t[1] === 's' ? { s: +v[1] } : unesc(v[1])) : (isFinite(+v[1]) ? +v[1] : unesc(v[1]));
+        if (val !== null && val !== '') out[ci] = val;
+      }
+      if (cb(out) === false) return;
+    }
+  }
+  function table(buf, cols) {
+    var files;
+    try { files = unzip(buf); } catch (e) { return Promise.reject(e); }
+    return Promise.all([text(files, 'xl/workbook.xml'), text(files, 'xl/_rels/workbook.xml.rels'), text(files, 'xl/sharedStrings.xml')]).then(function (r) {
+      if (!r[0]) throw new Error('Bukan file Excel .xlsx');
+      var rels = {}, shared = [], m, sheets = [];
+      var rr = /<Relationship\b[^>]*>/g; while ((m = rr.exec(r[1] || ''))) { var id = /Id="([^"]+)"/.exec(m[0]), tg = /Target="([^"]+)"/.exec(m[0]); if (id && tg) rels[id[1]] = tg[1]; }
+      var sr = /<si>([\s\S]*?)<\/si>/g; while ((m = sr.exec(r[2] || ''))) { var ts = m[1].match(/<t\b[^>]*>[\s\S]*?<\/t>/g); shared.push(ts ? unesc(ts.map(function (x) { return x.replace(/<[^>]+>/g, ''); }).join('')) : ''); }
+      var sh = /<sheet\b[^>]*>/g; while ((m = sh.exec(r[0]))) {
+        var nm = /name="([^"]+)"/.exec(m[0]), rid = /r:id="([^"]+)"/.exec(m[0]), target = rid ? rels[rid[1]] || '' : '';
+        sheets.push({ name: nm ? unesc(nm[1]) : '?', path: target.charAt(0) === '/' ? target.slice(1) : 'xl/' + target.replace(/^\.\//, '') });
+      }
+      var keys = Object.keys(cols);
+      function sv(x) { return x && typeof x === 'object' ? shared[x.s] : x; }
+      function tryNext(i) {
+        if (i >= sheets.length) throw new Error('Kolom yang dibutuhkan tidak ditemukan: ' + keys.filter(function (k) { return k.charAt(0) !== '?'; }).join(', '));
+        return text(files, sheets[i].path).then(function (xs) {
+          var idx = null, rows = [], seen = 0;
+          if (xs) eachRow(xs, function (cells) {
+            if (!idx) {
+              if (++seen > 15) return false;
+              var hd = cells.map(function (x) { return String(sv(x) == null ? '' : sv(x)).trim(); }), got = {};
+              keys.forEach(function (k) { var j = hd.findIndex(function (h) { return cols[k].test(h); }); if (j >= 0) got[k.replace(/^\?/, '')] = j; });
+              if (keys.every(function (k) { return k.charAt(0) === '?' || got[k] != null; })) idx = got;
+              return;
+            }
+            var o = {}, any = false;
+            for (var k in idx) { var val = sv(cells[idx[k]]); if (val != null) { o[k] = val; any = true; } }
+            if (any) rows.push(o);
+          });
+          return idx ? { sheet: sheets[i].name, rows: rows } : tryNext(i + 1);
+        });
+      }
+      return tryNext(0);
+    });
+  }
+
+  global.XLSXR = { read: read, readCsv: readCsv, table: table };
 })(typeof window !== 'undefined' ? window : globalThis);

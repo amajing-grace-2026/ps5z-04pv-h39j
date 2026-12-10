@@ -16,6 +16,7 @@
   <nav class="tabs" id="tabs">
     <button data-tab="isi" class="on">Isi Laporan</button>
     <button data-tab="simpan">Tersimpan <span id="cnt" class="pill">0</span></button>
+    <button data-tab="upload">Upload data</button>
     <button data-tab="set">Pengaturan</button>
   </nav>
 </header>
@@ -58,7 +59,7 @@
           <option value="7">7 hari sebelum tanggal visit</option>
           <option value="month">Bulan ini s/d tanggal visit</option>
         </select>
-        <button class="sm" id="fromSellout">📊 Ambil dari Sellout Konverter</button>
+        <button class="sm" id="fromIc">📊 Ambil dari Data Upload (Asus)</button>
       </div>
       <div id="soPanel" class="small"></div>
       <div class="tablewrap"><table class="edit" id="skuT">
@@ -118,6 +119,28 @@
     <div id="list"></div>
   </section>
 
+  <!-- ============ UPLOAD DATA ============ -->
+  <section id="tab-upload" class="tab">
+    <div class="card">
+      <h2>Data iChannel (upload frontliner)</h2>
+      <p class="small muted" id="icInfo"></p>
+      <label class="filebtn drop"><input type="file" id="icFile" accept=".xlsx"><span class="dz-t">Upload report iChannel</span><span class="dz-s">Mis. "Frontliner Weekly Report - … - Shared.xlsx" (sheet Raw: ID, SERIAL_NUMBER, RP_MODEL_NAME, DESCRIPTION, Store Code, tanggal register). Dipakai untuk SKU Best Sellout Asus &amp; jumlah upload frontliner minggu lalu. Hanya toko di daftar toko kamu yang disimpan.</span></label>
+      <button class="sm" id="icClear">Hapus data iChannel</button>
+    </div>
+    <div class="card">
+      <h2>Data Display &amp; Sellout</h2>
+      <p class="small muted" id="srcInfo"></p>
+      <label class="filebtn drop"><input type="file" id="masterFile" accept=".xlsx"><span class="dz-t">Ganti dengan file Excel terbaru</span><span class="dz-s">Format sama seperti "Display dan sellout.xlsx" (Store ID, Store Name, Grading, Display Qty, SellOut Qty)</span></label>
+      <button class="sm" id="resetMaster">Kembali ke data bawaan</button>
+    </div>
+    <div class="card">
+      <h2>Data Frontliner (FL Upload)</h2>
+      <p class="small muted" id="flInfo"></p>
+      <label class="filebtn drop"><input type="file" id="flFile" accept=".xlsx"><span class="dz-t">Upload List_ID.xlsx</span><span class="dz-s">Sheet "List ID" (Login ID, First Name, AM, Store) + "Report_Upload" (PROMOTER_ID, SERIAL_NUMBER). Hanya ID, nama, toko & jumlah upload yang disimpan di HP ini — nomor HP, Gopay & email tidak disimpan.</span></label>
+      <button class="sm" id="flClear">Hapus data frontliner</button>
+    </div>
+  </section>
+
   <!-- ============ PENGATURAN ============ -->
   <section id="tab-set" class="tab">
     <div class="card">
@@ -144,18 +167,6 @@
         </ol>
         <p class="small muted">Data tersimpan di Google Drive kamu sendiri, sheet "Visit". Kolom "Data lengkap" jangan diedit manual. Tanpa kunci yang benar, server menolak semua permintaan.</p>
       </details>
-    </div>
-    <div class="card">
-      <h2>Data Display &amp; Sellout</h2>
-      <p class="small muted" id="srcInfo"></p>
-      <label class="filebtn drop"><input type="file" id="masterFile" accept=".xlsx"><span class="dz-t">Ganti dengan file Excel terbaru</span><span class="dz-s">Format sama seperti "Display dan sellout.xlsx" (Store ID, Store Name, Grading, Display Qty, SellOut Qty)</span></label>
-      <button class="sm" id="resetMaster">Kembali ke data bawaan</button>
-    </div>
-    <div class="card">
-      <h2>Data Frontliner (FL Upload)</h2>
-      <p class="small muted" id="flInfo"></p>
-      <label class="filebtn drop"><input type="file" id="flFile" accept=".xlsx"><span class="dz-t">Upload List_ID.xlsx</span><span class="dz-s">Sheet "List ID" (Login ID, First Name, AM, Store) + "Report_Upload" (PROMOTER_ID, SERIAL_NUMBER). Hanya ID, nama, toko & jumlah upload yang disimpan di HP ini — nomor HP, Gopay & email tidak disimpan.</span></label>
-      <button class="sm" id="flClear">Hapus data frontliner</button>
     </div>
     <div class="card">
       <h2>Cadangan</h2>

@@ -1,5 +1,5 @@
 /* Service worker: simpan file aplikasi agar bisa dibuka tanpa internet. */
-var CACHE_NAME = 'visit-harian-v5';
+var CACHE_NAME = 'visit-harian-v6';
 var SHELL = ['./', 'index.html', 'style.css', 'app.js', 'stores.js', 'core.js', 'xlsx.js', 'xlsx-read.js', 'manifest.json', 'ikon.svg'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE_NAME).then(function (c) { return c.addAll(SHELL); }).then(function () { return self.skipWaiting(); }));
