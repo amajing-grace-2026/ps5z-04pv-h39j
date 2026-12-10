@@ -64,7 +64,8 @@
     $('addFl').disabled = list.length >= VH.FL_SLOTS;
   }
   /* ---- data frontliner: List_ID.xlsx + data iChannel (tab Upload data), disimpan di perangkat ini saja ---- */
-  var K_FL = 'vh_fl_v1', flData = load(K_FL, null);
+  var K_FL = 'vh_fl_v1', flData = null; localStorage.removeItem(K_FL);   // List_ID tidak dipakai lagi (diganti data iChannel)
+  var K_DS = 'vh_ds_v1', dsData = load(K_DS, null);
   var K_IC = 'vh_ic_v1', icData = load(K_IC, null);
   function storeName(code) { var s = stores().find(function (x) { return x[0] === code; }); return s ? s[1] : ''; }
   function flPeople() {   // gabungan List_ID + frontliner yang muncul di data iChannel
@@ -101,7 +102,7 @@
         : 'Tidak ada frontliner toko ini di data iChannel' + (flData ? ' / List_ID' : '') + '. Cari di bawah kalau ada.') + icNote(w[2], w[0], w[1], 'minggu lalu');
       return;
     }
-    if (!flData) { $('flNote').textContent = 'Upload report iChannel (atau List_ID.xlsx) di tab Upload data supaya frontliner toko terisi otomatis.'; return; }
+    if (!flData) { $('flNote').textContent = 'Upload report iChannel di tab Upload data supaya frontliner toko terisi otomatis.'; return; }
     var l = flData.list.filter(function (x) { return x.code === code; }).slice(0, VH.FL_SLOTS);
     renderFl(l.map(function (x) { return { id: x.id, uni: '', upl: flCount(x.id) }; }));
     $('flNote').textContent = l.length ? l.length + ' frontliner dari List_ID · upload bulan ' + flMonthLabel() + ' · University isi manual. (Upload report iChannel untuk angka minggu lalu.)'
@@ -194,7 +195,7 @@
     v.disp = readQty('disp'); v.sell = readQty('sell');
     document.querySelectorAll('[data-sku]').forEach(function (x) { v.sku[Number(x.dataset.sku)][x.dataset.f] = x.value.trim(); });
     v.fl = readFl().filter(function (f) { return f.id || f.uni || f.upl; });
-    v.skuPer = v.sku[0].sku ? skuPer : ''; v.flPer = v.fl.length ? flPer : '';
+    v.skuPer = v.sku.some(function (s) { return s.sku; }) ? skuPer : ''; v.flPer = v.fl.length ? flPer : '';
     ['act', 'support', 'feedback', 'comp', 'photo'].forEach(function (k) { v[k] = $(k).value.replace(/\s+$/, ''); });
     return v;
   }
@@ -259,8 +260,9 @@
     $('act').value = last.act; saveDraft();
   };
 
-  /* ---------- SKU Best Sellout Asus dari data iChannel (tab Upload data) ---------- */
-  var icBest = null;
+  /* ---------- SKU Best Sellout dari Data Upload ----------
+   * Asus: data iChannel (kalau belum ada, dari Daily Sellout). Lenovo/Acer/HP/MSI: Daily Sellout. */
+  var skuBest = null;
   function skuFill(i, g) {
     var vals = g ? { sku: g.sku, cpu: g.cpu, ram: g.ram, hdd: g.hdd } : { sku: '', cpu: '', ram: '', hdd: '' };
     Object.keys(vals).forEach(function (f) { var x = document.querySelector('[data-sku="' + i + '"][data-f="' + f + '"]'); if (x) x.value = vals[f] || ''; });
@@ -268,26 +270,39 @@
   $('fromIc').onclick = function () {
     var panel = $('soPanel');
     if (!picked) { toast('Pilih nama toko dulu.'); q.focus(); return; }
-    if (!icData) { panel.innerHTML = '<p class="muted">Belum ada data iChannel. Upload report iChannel di tab <b>Upload data</b> dulu.</p>'; return; }
-    var mode = $('soRange').value, ir = VH.icRange(icData, $('date').value || VH.todayStr(), mode), rg = [ir.from, ir.to], period = perText(rg[0], rg[1]);
-    var note = icNote(ir.fallback, rg[0], rg[1], mode === 'month' ? 'bulan ini' : mode === '7' ? '7 hari terakhir' : 'minggu lalu');
-    var res = VH.icBestAsus(icData, picked[0], rg[0], rg[1]);
-    if (!res.list.length) {
-      var any = icData.rows.some(function (r) { return r[1] === picked[0]; });
-      panel.innerHTML = '<p class="muted">' + (any ? 'Tidak ada upload Asus di toko ini pada ' + period + '. Coba periode lain.' : 'Toko ini tidak ada di data iChannel (belum ada upload frontliner).') + esc(note) + '</p>';
-      return;
+    if (!icData && !dsData) { panel.innerHTML = '<p class="muted">Belum ada data. Upload report iChannel dan/atau Daily Sellout di tab <b>Upload data</b> dulu.</p>'; return; }
+    var mode = $('soRange').value, day = $('date').value || VH.todayStr(), what = mode === 'month' ? 'bulan ini' : mode === '7' ? '7 hari terakhir' : 'minggu lalu';
+    var lines = [], pers = [], best = VH.SKU_BRANDS.map(function () { return []; });
+    if (dsData) {
+      var dr = VH.icRange(dsData, day, mode), dp = perText(dr.from, dr.to), db = VH.dsBest(dsData, picked[0], dr.from, dr.to);
+      var anyDs = dsData.rows.some(function (r) { return r[1] === picked[0]; });
+      db.byBrand.forEach(function (l, i) { if (i > 0 || !icData) best[i] = l; });
+      lines.push('Daily Sellout (' + (icData ? 'Lenovo, Acer, HP, MSI' : 'semua merek') + '): ' + (anyDs ? best.reduce(function (s, l, i) { return s + ((i > 0 || !icData) ? l.reduce(function (a, g) { return a + g.qty; }, 0) : 0); }, 0) + ' unit, data per ' + dp + '.' : 'toko ini tidak ada di Daily Sellout.') +
+        (anyDs ? (dr.fallback ? ' ⚠ Data ' + what + ' belum ada (terakhir ' + VH.fmtDate(dsData.to) + '), jadi pakai data per ' + dp + '.' : '') : ''));
+      if (anyDs) pers.push((icData ? 'kompetitor: Daily Sellout ' : 'Daily Sellout ') + dp);
+    } else lines.push('Daily Sellout belum di-upload — Lenovo, Acer, HP, MSI isi manual.');
+    if (icData) {
+      var ir = VH.icRange(icData, day, mode), ip = perText(ir.from, ir.to), res = VH.icBestAsus(icData, picked[0], ir.from, ir.to);
+      var anyIc = icData.rows.some(function (r) { return r[1] === picked[0]; });
+      best[0] = res.list;
+      lines.unshift('iChannel (Asus): ' + (anyIc ? res.units + ' unit, data per ' + ip + '.' : 'toko ini tidak ada di data iChannel.') + (anyIc ? icNote(ir.fallback, ir.from, ir.to, what) : ''));
+      if (anyIc) pers.unshift('Asus: iChannel ' + ip);
     }
-    icBest = res.list;
-    panel.innerHTML = '<p class="muted">' + res.units + ' unit Asus di-upload, data per ' + period + '.' + esc(note) + '</p>' +
-      '<div class="sogrid"><label>Asus<select id="icPick">' + icBest.slice(0, 15).map(function (g, k) {
-        return '<option value="' + k + '">' + esc(g.sku) + ' — ' + g.qty + ' unit</option>';
-      }).join('') + '<option value="">(kosongkan)</option></select></label></div>' +
-      '<p class="muted">Merek lain & Price isi manual.</p>';
-    skuPer = period; skuFill(0, icBest[0]); saveDraft(); toast('SKU Asus diisi dari data iChannel.');
+    skuBest = best;
+    panel.innerHTML = lines.map(function (t) { return '<p class="muted">' + esc(t) + '</p>'; }).join('') +
+      '<div class="sogrid">' + VH.SKU_BRANDS.map(function (b, i) {
+        var l = best[i];
+        return '<label>' + b + '<select data-so="' + i + '">' + l.slice(0, 15).map(function (g, k) {
+          return '<option value="' + k + '">' + esc(g.sku) + ' — ' + g.qty + ' unit</option>';
+        }).join('') + '<option value="">' + (l.length ? '(kosongkan)' : '(tidak ada data)') + '</option></select></label>';
+      }).join('') + '</div><p class="muted">Price isi manual.</p>';
+    VH.SKU_BRANDS.forEach(function (b, i) { if (best[i].length) skuFill(i, best[i][0]); });
+    skuPer = pers.join('; ');
+    saveDraft(); toast(best.some(function (l) { return l.length; }) ? 'SKU Best Sellout diisi dari Data Upload.' : 'Tidak ada data SKU untuk toko ini di periode itu.');
   };
   $('soPanel').addEventListener('change', function (e) {
-    if (e.target.id !== 'icPick' || !icBest) return;
-    skuFill(0, e.target.value === '' ? null : icBest[Number(e.target.value)]); saveDraft();
+    var s = e.target.closest('[data-so]'); if (!s || !skuBest) return;
+    var i = Number(s.dataset.so); skuFill(i, s.value === '' ? null : skuBest[i][Number(s.value)]); saveDraft();
   });
 
   /* ---------- ambil dari Amajing Notulen ----------
@@ -401,12 +416,12 @@
     $('srcInfo').textContent = 'Sumber: ' + srcName() + (master ? ' (diunggah ' + new Date(master.at).toLocaleString('id-ID') + ')' : ' (bawaan)') +
       ' · ' + s.length + ' toko · ' + d + ' punya Display · ' + so + ' punya Sellout.';
     $('resetMaster').classList.toggle('hide', !master);
-    if (flData) {
-      var mine = flData.list.filter(function (x) { return x.code; }).length;
-      $('flInfo').textContent = 'Sumber: ' + flData.source + ' (diunggah ' + new Date(flData.at).toLocaleString('id-ID') + ') · ' + flData.list.length + ' frontliner, ' +
-        mine + ' cocok dengan toko di master · upload ' + (flData.from ? VH.fmtDate(flData.from) + ' s/d ' + VH.fmtDate(flData.to) : '-') + '.';
-    } else $('flInfo').textContent = 'Belum ada data frontliner.';
-    $('flClear').classList.toggle('hide', !flData);
+    if (dsData) {
+      var dSt = {}, dU = 0; dsData.rows.forEach(function (r) { dSt[r[1]] = 1; dU += r[7]; });
+      $('dsInfo').textContent = 'Sumber: ' + dsData.source + ' (diunggah ' + new Date(dsData.at).toLocaleString('id-ID') + ') · sellout ' + VH.fmtDate(dsData.from) + ' s/d ' + VH.fmtDate(dsData.to) +
+        ' · ' + dU + ' unit di ' + Object.keys(dSt).length + ' toko.';
+    } else $('dsInfo').textContent = 'Belum ada data Daily Sellout.';
+    $('dsClear').classList.toggle('hide', !dsData);
     if (icData) {
       var nSt = {}; icData.rows.forEach(function (r) { nSt[r[1]] = 1; });
       $('icInfo').textContent = 'Sumber: ' + icData.source + ' (diunggah ' + new Date(icData.at).toLocaleString('id-ID') + ') · upload ' + VH.fmtDate(icData.from) + ' s/d ' + VH.fmtDate(icData.to) +
@@ -414,18 +429,6 @@
     } else $('icInfo').textContent = 'Belum ada data iChannel.';
     $('icClear').classList.toggle('hide', !icData);
   }
-  $('flFile').addEventListener('change', function () {
-    var f = this.files[0]; this.value = ''; if (!f) return;
-    f.arrayBuffer().then(XLSXR.read).then(function (sheets) {
-      var d = VH.parseFL(sheets, stores());
-      if (!d.list.length) throw new Error('Sheet "List ID" (Login ID, First Name, Store) tidak ketemu.');
-      flData = { source: f.name, at: Date.now(), list: d.list, uploads: d.uploads, from: d.from, to: d.to };
-      store(K_FL, flData); renderSet();
-      var mo = Object.keys(d.uploads).length;
-      toast(d.list.length + ' frontliner dimuat' + (mo ? '' : ' (tanpa data upload)') + '.');
-      if (picked && !readFl().some(function (x) { return x.id || x.upl; })) flAuto(picked[0]);
-    }).catch(function (e) { alert('Gagal membaca file: ' + e.message); });
-  });
   $('icFile').addEventListener('change', function () {
     var f = this.files[0]; this.value = ''; if (!f) return;
     $('icInfo').textContent = 'Membaca ' + f.name + '… (file besar bisa beberapa detik)';
@@ -439,7 +442,23 @@
     }).catch(function (e) { renderSet(); alert('Gagal membaca file: ' + e.message); });
   });
   $('icClear').onclick = function () { if (confirm('Hapus data iChannel dari perangkat ini?')) { icData = null; localStorage.removeItem(K_IC); renderSet(); } };
-  $('flClear').onclick = function () { if (confirm('Hapus data frontliner dari HP ini?')) { flData = null; localStorage.removeItem(K_FL); renderSet(); } };
+  $('dsFile').addEventListener('change', function () {
+    var fs = Array.prototype.slice.call(this.files); this.value = ''; if (!fs.length) return;
+    $('dsInfo').textContent = 'Membaca ' + fs.length + ' file…';
+    fs.reduce(function (p, f) {
+      return p.then(function (acc) {
+        return f.arrayBuffer().then(function (buf) { return XLSXR.table(buf, VH.DS_COLS); }).then(function (t) {
+          var d = VH.parseDaily(t.rows, stores());
+          if (!d.rows.length) throw new Error(f.name + ': tidak ada baris yang cocok dengan kode toko kamu.');
+          return VH.mergeDaily(acc, d);
+        });
+      });
+    }, Promise.resolve(dsData)).then(function (m) {
+      dsData = { source: fs.map(function (f) { return f.name; }).join(', '), at: Date.now(), rows: m.rows, from: m.from, to: m.to };
+      store(K_DS, dsData); renderSet(); toast('Daily Sellout dimuat: ' + VH.fmtDate(m.from) + ' s/d ' + VH.fmtDate(m.to) + '.');
+    }).catch(function (e) { renderSet(); alert('Gagal membaca file: ' + e.message); });
+  });
+  $('dsClear').onclick = function () { if (confirm('Hapus data Daily Sellout dari perangkat ini?')) { dsData = null; localStorage.removeItem(K_DS); renderSet(); } };
   $('masterFile').addEventListener('change', function () {
     var f = this.files[0]; this.value = ''; if (!f) return;
     f.arrayBuffer().then(XLSXR.read).then(function (sheets) {

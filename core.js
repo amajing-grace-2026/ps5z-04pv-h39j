@@ -148,7 +148,7 @@
     qtyBlock(9, 'SellOut Qty (last week)', 'Sellout Share', v.sell);
 
     // SKU Best Sellout
-    set(13, C.B, { v: 'SKU Best Sellout' + (v.skuPer ? ' (data iChannel ' + v.skuPer + ')' : ''), s: 'b' });
+    set(13, C.B, { v: 'SKU Best Sellout' + (v.skuPer ? ' (' + (/:/.test(v.skuPer) ? v.skuPer : 'data iChannel ' + v.skuPer) + ')' : ''), s: 'b' });
     set(14, C.B, { v: 'Brand', s: 'thl' }); box(14, C.C, C.E, 'th'); set(14, C.C, { v: 'SKU', s: 'th' }); merge(14, C.C, C.E);
     ['CPU', 'RAM', 'HDD', 'Price'].forEach(function (h, i) { set(14, C.F + i, { v: h, s: 'th' }); });
     SKU_BRANDS.forEach(function (b, i) {
@@ -453,7 +453,65 @@
     return { ids: ids, count: cnt };
   }
 
+  /* ---------- Daily Sellout (export "… - Semua Brand.xlsx" dari Sellout Konverter) ----------
+   * Dipakai untuk SKU Best Sellout merek kompetitor (Lenovo, Acer, HP, MSI). */
+  var DS_COLS = {
+    date: /^Date$/i, code: /^Store Code$/i, brand: /^Brand$/i, qty: /^Sellout Qty$/i, rem: /^Remarks$/i,
+    '?seg': /^Segment$/i, '?cpugpu': /^CPU\/GPU$/i, '?rem2': /^Remarks 2$/i
+  };
+  function dsSku(rem, brand) {
+    var t = String(rem || '').split('|')[0].replace(/\(promotor\)/i, '').trim();
+    var b = String(brand || '').trim(); if (b && t.toUpperCase().indexOf(b.toUpperCase() + ' ') === 0) t = t.slice(b.length + 1);
+    return t.replace(/\s+/g, ' ').trim();
+  }
+  function dsCpu(rem, rem2, cg) {
+    var all = String(rem || '') + ' | ' + String(rem2 || ''), m;
+    if ((m = /\bCPU\s*:?\s+(?:Intel\s+|AMD\s+)?([^,|;]+)/i.exec(all))) return m[1].trim();
+    var p = String(rem2 || '').split('|').map(function (x) { return x.trim(); });
+    for (var i = 1; i < p.length; i++) if (/^(R\d|i\d|Core|Ultra|N\d{3}|Celeron|Ryzen|Athlon)/i.test(p[i])) return p[i];
+    return String(cg == null ? '' : cg);
+  }
+  function parseDaily(rows, stores) {
+    var codes = {}, out = [], dates = [];
+    stores.forEach(function (s) { codes[s[0]] = 1; });
+    rows.forEach(function (r) {
+      var code = String(r.code || '').trim(), date = xdate(r.date), qty = Number(r.qty) || 0;
+      if (!codes[code] || !date || qty <= 0 || /ACCY/i.test(String(r.seg || ''))) return;
+      var sku = dsSku(r.rem, r.brand); if (!sku) return;
+      var spec = String(r.rem2 || '') + ' ' + String(r.rem || ''), rh = ramHdd(spec), mm = /\b(\d{1,2})\s*\/\s*(\d{3,4}|[12])\s*(GB|TB)/i.exec(spec);
+      if (mm) { if (!rh.ram) rh.ram = mm[1] + 'GB'; if (!rh.hdd) rh.hdd = mm[2] + mm[3].toUpperCase(); }
+      out.push([date, code, String(r.brand || '').trim(), sku, dsCpu(r.rem, r.rem2, r.cpugpu), rh.ram, rh.hdd, qty]);
+      dates.push(date);
+    });
+    dates.sort();
+    return { rows: out, from: dates[0] || '', to: dates[dates.length - 1] || '' };
+  }
+  /* gabung file baru: tanggal yang ada di file baru menggantikan data lama di tanggal itu */
+  function mergeDaily(old, add) {
+    if (!old || !old.rows) return add;
+    var newDates = {}; add.rows.forEach(function (r) { newDates[r[0]] = 1; });
+    var rows = old.rows.filter(function (r) { return !newDates[r[0]]; }).concat(add.rows);
+    var ds = rows.map(function (r) { return r[0]; }).sort();
+    return { rows: rows, from: ds[0] || '', to: ds[ds.length - 1] || '' };
+  }
+  /* SKU terbanyak per merek (indeks SKU_BRANDS) di toko & rentang tanggal */
+  function dsBest(ds, code, from, to) {
+    var g = {}, units = 0;
+    ds.rows.forEach(function (r) {
+      if (r[1] !== code || r[0] < from || r[0] > to) return;
+      var bi = SKU_BRANDS.findIndex(function (b) { return b.toLowerCase() === r[2].toLowerCase(); }); if (bi < 0) return;
+      units += r[7];
+      var k = bi + '|' + r[3].toUpperCase(), x = g[k] || (g[k] = { bi: bi, sku: r[3], cpu: r[4], ram: r[5], hdd: r[6], qty: 0 }); x.qty += r[7];
+      if (!x.ram && r[5]) x.ram = r[5]; if (!x.hdd && r[6]) x.hdd = r[6];
+    });
+    var by = SKU_BRANDS.map(function () { return []; });
+    Object.keys(g).forEach(function (k) { by[g[k].bi].push(g[k]); });
+    by.forEach(function (l) { l.sort(function (a, b) { return b.qty - a.qty || (a.sku < b.sku ? -1 : 1); }); });
+    return { units: units, byBrand: by };
+  }
+
   global.VH = {
+    DS_COLS: DS_COLS, parseDaily: parseDaily, mergeDaily: mergeDaily, dsBest: dsBest,
     IC_COLS: IC_COLS, icRange: icRange, icSpec: icSpec, parseIChannel: parseIChannel, icBestAsus: icBestAsus, icFl: icFl,
     parseFL: parseFL, matchStore: matchStore, flMonth: flMonth,
     bestSkus: bestSkus, soRange: soRange, ramHdd: ramHdd,

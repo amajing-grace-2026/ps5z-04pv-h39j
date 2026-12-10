@@ -59,7 +59,7 @@
           <option value="7">7 hari sebelum tanggal visit</option>
           <option value="month">Bulan ini s/d tanggal visit</option>
         </select>
-        <button class="sm" id="fromIc">📊 Ambil dari Data Upload (Asus)</button>
+        <button class="sm" id="fromIc">📊 Ambil dari Data Upload</button>
       </div>
       <div id="soPanel" class="small"></div>
       <div class="tablewrap"><table class="edit" id="skuT">
@@ -134,10 +134,10 @@
       <button class="sm" id="resetMaster">Kembali ke data bawaan</button>
     </div>
     <div class="card">
-      <h2>Data Frontliner (FL Upload)</h2>
-      <p class="small muted" id="flInfo"></p>
-      <label class="filebtn drop"><input type="file" id="flFile" accept=".xlsx"><span class="dz-t">Upload List_ID.xlsx</span><span class="dz-s">Sheet "List ID" (Login ID, First Name, AM, Store) + "Report_Upload" (PROMOTER_ID, SERIAL_NUMBER). Hanya ID, nama, toko & jumlah upload yang disimpan di HP ini — nomor HP, Gopay & email tidak disimpan.</span></label>
-      <button class="sm" id="flClear">Hapus data frontliner</button>
+      <h2>Data Daily Sellout</h2>
+      <p class="small muted" id="dsInfo"></p>
+      <label class="filebtn drop"><input type="file" id="dsFile" accept=".xlsx" multiple><span class="dz-t">Upload Daily Sellout</span><span class="dz-s">File export Sellout Konverter, mis. "Daily Sellout 2026-11-28 sd 2026-12-07 - Semua Brand.xlsx" (kolom Date, Store Code, Brand, Sellout Qty, Remarks). Dipakai untuk SKU Best Sellout Lenovo, Acer, HP &amp; MSI. File baru menggantikan data lama di tanggal yang sama, tanggal lain tetap disimpan.</span></label>
+      <button class="sm" id="dsClear">Hapus data Daily Sellout</button>
     </div>
   </section>
 
