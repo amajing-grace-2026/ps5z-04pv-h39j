@@ -109,7 +109,7 @@
       id: '', date: todayStr(), code: '', name: '', grade: '',
       disp: BRANDS.map(function () { return ''; }), sell: BRANDS.map(function () { return ''; }),
       sku: SKU_BRANDS.map(function () { return { sku: '', cpu: '', ram: '', hdd: '', price: '' }; }),
-      fl: [], act: '', support: '', feedback: '', comp: '', photo: ''
+      fl: [], skuPer: '', flPer: '', act: '', support: '', feedback: '', comp: '', photo: ''
     };
   }
 
@@ -148,7 +148,7 @@
     qtyBlock(9, 'SellOut Qty (last week)', 'Sellout Share', v.sell);
 
     // SKU Best Sellout
-    set(13, C.B, { v: 'SKU Best Sellout', s: 'b' });
+    set(13, C.B, { v: 'SKU Best Sellout' + (v.skuPer ? ' (data iChannel ' + v.skuPer + ')' : ''), s: 'b' });
     set(14, C.B, { v: 'Brand', s: 'thl' }); box(14, C.C, C.E, 'th'); set(14, C.C, { v: 'SKU', s: 'th' }); merge(14, C.C, C.E);
     ['CPU', 'RAM', 'HDD', 'Price'].forEach(function (h, i) { set(14, C.F + i, { v: h, s: 'th' }); });
     SKU_BRANDS.forEach(function (b, i) {
@@ -160,7 +160,7 @@
     });
 
     // Frontliner Upload: 7 pasang kolom (University, Upload) mulai kolom B
-    set(21, C.B, { v: 'Frontliner Upload', s: 'b' });
+    set(21, C.B, { v: 'Frontliner Upload' + (v.flPer ? ' (upload iChannel ' + v.flPer + ')' : ''), s: 'b' });
     for (var k = 0; k < FL_SLOTS; k++) {
       var f = (v.fl && v.fl[k]) || {}, c = C.B + k * 2;
       box(22, c, c + 1, 'th'); set(22, c, { v: f.id || '', s: 'th' }); merge(22, c, c + 1);
@@ -417,6 +417,23 @@
     dates.sort();
     return { rows: out, names: names, from: dates[0] || '', to: dates[dates.length - 1] || '', skipped: skipped };
   }
+  /* Rentang yang dipakai untuk data iChannel. Kalau data rentang yang diminta belum lengkap
+   * (report berhenti sebelum akhir rentang), pakai periode terakhir yang ada:
+   * minggu lalu -> minggu Sen–Min terakhir yang lengkap; 7 hari -> 7 hari terakhir; bulan -> bulan terakhir s/d tanggal data. */
+  function icRange(ic, iso, mode) {
+    var rg = soRange(iso, mode);
+    if (!ic || !ic.to || rg[1] <= ic.to) return { from: rg[0], to: rg[1], fallback: false };
+    var to = ic.to, from;
+    if (mode === '7') from = addDays(to, -6);
+    else if (mode === 'month') from = to.slice(0, 8) + '01';
+    else {
+      var p = to.split('-').map(Number), dow = (new Date(p[0], p[1] - 1, p[2]).getDay() + 6) % 7;   // 0 = Senin
+      if (dow !== 6 && addDays(to, -dow - 1) >= ic.from) to = addDays(to, -dow - 1);   // minggu terakhir yang lengkap
+      from = addDays(to, -((new Date(to.split('-')[0], to.split('-')[1] - 1, to.split('-')[2]).getDay() + 6) % 7));
+    }
+    if (from < ic.from) from = ic.from;
+    return { from: from, to: to, fallback: true };
+  }
   /* SKU Asus terbanyak di toko & rentang tanggal */
   function icBestAsus(ic, code, from, to) {
     var g = {}, n = 0;
@@ -437,7 +454,7 @@
   }
 
   global.VH = {
-    IC_COLS: IC_COLS, icSpec: icSpec, parseIChannel: parseIChannel, icBestAsus: icBestAsus, icFl: icFl,
+    IC_COLS: IC_COLS, icRange: icRange, icSpec: icSpec, parseIChannel: parseIChannel, icBestAsus: icBestAsus, icFl: icFl,
     parseFL: parseFL, matchStore: matchStore, flMonth: flMonth,
     bestSkus: bestSkus, soRange: soRange, ramHdd: ramHdd,
     notulenToActivities: notulenToActivities,

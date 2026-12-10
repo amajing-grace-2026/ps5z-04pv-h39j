@@ -78,18 +78,17 @@
     return l;
   }
   function flById(id) { if (!id) return null; var l = flPeople(); for (var i = 0; i < l.length; i++) if (l[i].id === id) return l[i]; return null; }
-  function icWeek() { return VH.soRange($('date').value || VH.todayStr(), 'lastweek'); }
+  function icWeek() { var r = VH.icRange(icData, $('date').value || VH.todayStr(), 'lastweek'); return [r.from, r.to, r.fallback]; }
+  var skuPer = '', flPer = '';   // periode data iChannel yang dipakai (ditulis juga di Excel)
+  function perText(a, b) { return VH.fmtDate(a) + ' s/d ' + VH.fmtDate(b); }
+  function icNote(fallback, a, b, what) {
+    return fallback ? ' ⚠ Data ' + what + ' belum ada di report iChannel (terakhir ' + VH.fmtDate(icData.to) + '), jadi yang ditampilkan data per ' + perText(a, b) + '. Upload report terbaru di tab Upload data untuk data terkini.' : '';
+  }
   function flCount(id) {
     if (icData) { var w = icWeek(), n = 0; icData.rows.forEach(function (r) { if (r[2] === id && r[0] >= w[0] && r[0] <= w[1]) n++; }); return n; }
     var m = VH.flMonth(flData, $('date').value); return flData && m && flData.uploads[m] ? (flData.uploads[m][id] || 0) : 0;
   }
   function flMonthLabel() { var m = VH.flMonth(flData, $('date').value); if (!m || m === '?') return ''; var p = m.split('-'); return ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'][+p[1] - 1] + ' ' + p[0]; }
-  function icCover(from, to) {   // peringatan kalau rentang di luar isi data iChannel
-    if (!icData || !icData.to) return '';
-    if (from > icData.to) return ' ⚠ Data iChannel hanya sampai ' + VH.fmtDate(icData.to) + ' — upload report terbaru di tab Upload data.';
-    if (to > icData.to) return ' ⚠ Data iChannel baru sampai ' + VH.fmtDate(icData.to) + '.';
-    return '';
-  }
   function flAuto(code) {
     if (icData) {
       var w = icWeek(), f = VH.icFl(icData, code, w[0], w[1]), ids = f.ids.slice();
@@ -97,8 +96,9 @@
       ids.sort(function (a, b) { return (f.count[b] || 0) - (f.count[a] || 0); });
       ids = ids.slice(0, VH.FL_SLOTS);
       renderFl(ids.map(function (id) { return { id: id, uni: '', upl: f.count[id] || 0 }; }));
-      $('flNote').textContent = (ids.length ? ids.length + ' frontliner (data iChannel' + (flData ? ' + List_ID' : '') + ') · upload minggu lalu ' + VH.fmtDate(w[0]) + ' s/d ' + VH.fmtDate(w[1]) + ' · University isi manual.'
-        : 'Tidak ada frontliner toko ini di data iChannel' + (flData ? ' / List_ID' : '') + '. Cari di bawah kalau ada.') + icCover(w[0], w[1]);
+      flPer = ids.length ? perText(w[0], w[1]) : '';
+      $('flNote').textContent = (ids.length ? ids.length + ' frontliner (data iChannel' + (flData ? ' + List_ID' : '') + ') · upload ' + (w[2] ? '' : 'minggu lalu ') + 'per ' + perText(w[0], w[1]) + ' · University isi manual.'
+        : 'Tidak ada frontliner toko ini di data iChannel' + (flData ? ' / List_ID' : '') + '. Cari di bawah kalau ada.') + icNote(w[2], w[0], w[1], 'minggu lalu');
       return;
     }
     if (!flData) { $('flNote').textContent = 'Upload report iChannel (atau List_ID.xlsx) di tab Upload data supaya frontliner toko terisi otomatis.'; return; }
@@ -194,6 +194,7 @@
     v.disp = readQty('disp'); v.sell = readQty('sell');
     document.querySelectorAll('[data-sku]').forEach(function (x) { v.sku[Number(x.dataset.sku)][x.dataset.f] = x.value.trim(); });
     v.fl = readFl().filter(function (f) { return f.id || f.uni || f.upl; });
+    v.skuPer = v.sku[0].sku ? skuPer : ''; v.flPer = v.fl.length ? flPer : '';
     ['act', 'support', 'feedback', 'comp', 'photo'].forEach(function (k) { v[k] = $(k).value.replace(/\s+$/, ''); });
     return v;
   }
@@ -207,7 +208,7 @@
     updShare('disp'); updShare('sell');
     $('dispNote').textContent = ''; $('sellNote').textContent = '';
     document.querySelectorAll('[data-sku]').forEach(function (x) { x.value = (v.sku[Number(x.dataset.sku)] || {})[x.dataset.f] || ''; });
-    renderFl(v.fl || []);
+    renderFl(v.fl || []); skuPer = v.skuPer || ''; flPer = v.flPer || '';
     ['act', 'support', 'feedback', 'comp', 'photo'].forEach(function (k) { $(k).value = v[k] || ''; });
   }
 
@@ -215,7 +216,8 @@
   function saveDraft() { clearTimeout(draftT); draftT = setTimeout(function () { var v = readForm(); v.editingId = editingId; v.draftDay = VH.todayStr(); store(K_DRAFT, v); }, 300); }
   document.querySelector('#tab-isi').addEventListener('input', function (e) { if (e.target !== q) saveDraft(); });
   $('date').addEventListener('change', function () {   // angka upload FL ikut tanggal visit
-    if (icData) { var l = readFl(); if (l.some(function (f) { return f.id; })) { l.forEach(function (f) { if (f.id) f.upl = flCount(f.id); }); renderFl(l); } }
+    if (icData) { var l = readFl(); if (l.some(function (f) { return f.id; })) { l.forEach(function (f) { if (f.id) f.upl = flCount(f.id); }); renderFl(l);
+      var w = icWeek(); flPer = perText(w[0], w[1]); $('flNote').textContent = 'Upload ' + (w[2] ? '' : 'minggu lalu ') + 'per ' + flPer + ' (dihitung ulang untuk tanggal visit baru).' + icNote(w[2], w[0], w[1], 'minggu lalu'); } }
     saveDraft();
   });
 
@@ -267,20 +269,21 @@
     var panel = $('soPanel');
     if (!picked) { toast('Pilih nama toko dulu.'); q.focus(); return; }
     if (!icData) { panel.innerHTML = '<p class="muted">Belum ada data iChannel. Upload report iChannel di tab <b>Upload data</b> dulu.</p>'; return; }
-    var rg = VH.soRange($('date').value || VH.todayStr(), $('soRange').value), period = VH.fmtDate(rg[0]) + ' s/d ' + VH.fmtDate(rg[1]);
+    var mode = $('soRange').value, ir = VH.icRange(icData, $('date').value || VH.todayStr(), mode), rg = [ir.from, ir.to], period = perText(rg[0], rg[1]);
+    var note = icNote(ir.fallback, rg[0], rg[1], mode === 'month' ? 'bulan ini' : mode === '7' ? '7 hari terakhir' : 'minggu lalu');
     var res = VH.icBestAsus(icData, picked[0], rg[0], rg[1]);
     if (!res.list.length) {
       var any = icData.rows.some(function (r) { return r[1] === picked[0]; });
-      panel.innerHTML = '<p class="muted">' + (any ? 'Tidak ada upload Asus di toko ini pada ' + period + '. Coba periode lain.' : 'Toko ini tidak ada di data iChannel (belum ada upload frontliner).') + esc(icCover(rg[0], rg[1])) + '</p>';
+      panel.innerHTML = '<p class="muted">' + (any ? 'Tidak ada upload Asus di toko ini pada ' + period + '. Coba periode lain.' : 'Toko ini tidak ada di data iChannel (belum ada upload frontliner).') + esc(note) + '</p>';
       return;
     }
     icBest = res.list;
-    panel.innerHTML = '<p class="muted">' + res.units + ' unit Asus di-upload, ' + period + '.' + esc(icCover(rg[0], rg[1])) + '</p>' +
+    panel.innerHTML = '<p class="muted">' + res.units + ' unit Asus di-upload, data per ' + period + '.' + esc(note) + '</p>' +
       '<div class="sogrid"><label>Asus<select id="icPick">' + icBest.slice(0, 15).map(function (g, k) {
         return '<option value="' + k + '">' + esc(g.sku) + ' — ' + g.qty + ' unit</option>';
       }).join('') + '<option value="">(kosongkan)</option></select></label></div>' +
       '<p class="muted">Merek lain & Price isi manual.</p>';
-    skuFill(0, icBest[0]); saveDraft(); toast('SKU Asus diisi dari data iChannel.');
+    skuPer = period; skuFill(0, icBest[0]); saveDraft(); toast('SKU Asus diisi dari data iChannel.');
   };
   $('soPanel').addEventListener('change', function (e) {
     if (e.target.id !== 'icPick' || !icBest) return;
