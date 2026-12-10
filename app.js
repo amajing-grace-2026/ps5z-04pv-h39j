@@ -14,6 +14,7 @@
   function stores() { return master ? master.stores : window.VH_STORES; }
   function srcName() { return master ? master.source : window.VH_SOURCE; }
   var visits = load(K_VISITS, []);
+  function live() { return visits.filter(function (v) { return !v.deleted; }); }
   var cur = VH.emptyVisit(), editingId = null, picked = null;
 
   /* ---------- tab ---------- */
@@ -24,7 +25,7 @@
   function showTab(name) {
     document.querySelectorAll('#tabs button').forEach(function (x) { x.classList.toggle('on', x.dataset.tab === name); });
     document.querySelectorAll('.tab').forEach(function (x) { x.classList.toggle('on', x.id === 'tab-' + name); });
-    if (name === 'simpan') renderList();
+    if (name === 'simpan') { renderList(); sync(); }
     if (name === 'set') renderSet();
   }
 
@@ -196,17 +197,17 @@
     var v = readForm();
     if (!picked) { q.focus(); toast('Pilih nama toko dari daftar dulu.'); if (q.value.trim()) showSugg(); return; }
     if (!v.date) { toast('Isi tanggal.'); return; }
-    v.savedAt = new Date().toISOString();
+    v.savedAt = new Date().toISOString(); v.upd = Date.now(); v.dirty = true;
     if (editingId) {
       var i = visits.findIndex(function (x) { return x.id === editingId; });
-      if (i >= 0) visits[i] = v; else visits.push(v);
+      if (i >= 0) { v.upd = Math.max(v.upd, stamp(visits[i]) + 1); visits[i] = v; } else visits.push(v);
     } else {
-      var dup = visits.find(function (x) { return x.date === v.date && x.code === v.code && x.name === v.name; });
+      var dup = live().find(function (x) { return x.date === v.date && x.code === v.code && x.name === v.name; });
       if (dup && !confirm('Toko ini sudah ada laporannya di tanggal ' + VH.fmtDate(v.date) + '. Timpa laporan lama?')) return;
-      if (dup) { v.id = dup.id; visits[visits.indexOf(dup)] = v; }
+      if (dup) { v.id = dup.id; v.upd = Math.max(v.upd, stamp(dup) + 1); visits[visits.indexOf(dup)] = v; }
       else { v.id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6); visits.push(v); }
     }
-    store(K_VISITS, visits); updCount();
+    store(K_VISITS, visits); updCount(); sync();
     toast('Tersimpan: ' + VH.shortName(v.name) + ' (' + VH.fmtDate(v.date) + ')');
     resetForm(true);
     window.scrollTo(0, 0);
@@ -214,7 +215,7 @@
   $('resetBtn').onclick = function () { if (confirm('Kosongkan form?')) resetForm(true); };
   $('cancelEdit').onclick = function () { resetForm(true); };
   $('lastAct').onclick = function () {
-    var last = visits.slice().sort(function (a, b) { return (b.savedAt || '').localeCompare(a.savedAt || ''); })
+    var last = live().sort(function (a, b) { return (b.savedAt || '').localeCompare(a.savedAt || ''); })
       .find(function (x) { return x.act && x.id !== editingId; });
     if (!last) { toast('Belum ada laporan tersimpan.'); return; }
     if ($('act').value.trim() && !confirm('Ganti isi Activities dengan teks dari ' + VH.shortName(last.name) + '?')) return;
@@ -325,13 +326,13 @@
   $('notClose').onclick = function () { notDlg.close(); };
 
   /* ---------- daftar tersimpan ---------- */
-  function updCount() { $('cnt').textContent = visits.filter(function (v) { return v.date === VH.todayStr(); }).length; }
-  function dayVisits(d) { return visits.filter(function (v) { return v.date === d; }).sort(function (a, b) { return (a.savedAt || '').localeCompare(b.savedAt || ''); }); }
+  function updCount() { $('cnt').textContent = live().filter(function (v) { return v.date === VH.todayStr(); }).length; }
+  function dayVisits(d) { return live().filter(function (v) { return v.date === d; }).sort(function (a, b) { return (a.savedAt || '').localeCompare(b.savedAt || ''); }); }
   $('listDate').addEventListener('change', renderList);
   function renderList() {
     if (!$('listDate').value) $('listDate').value = VH.todayStr();
     var d = $('listDate').value, list = dayVisits(d);
-    var dates = {}; visits.forEach(function (v) { dates[v.date] = (dates[v.date] || 0) + 1; });
+    var dates = {}; live().forEach(function (v) { dates[v.date] = (dates[v.date] || 0) + 1; });
     var other = Object.keys(dates).filter(function (x) { return x !== d; }).sort().reverse().slice(0, 6);
     $('listInfo').textContent = list.length + ' toko' + (other.length ? ' · tanggal lain: ' + other.map(function (x) { return VH.fmtDate(x) + ' (' + dates[x] + ')'; }).join(', ') : '');
     $('dlBtn').disabled = !list.length;
@@ -346,12 +347,12 @@
   $('list').addEventListener('click', function (e) {
     var ed = e.target.closest('[data-edit]'), de = e.target.closest('[data-del]');
     if (ed) {
-      var v = visits.find(function (x) { return x.id === ed.dataset.edit; }); if (!v) return;
+      var v = live().find(function (x) { return x.id === ed.dataset.edit; }); if (!v) return;
       editingId = v.id; fillForm(v); $('editBanner').classList.remove('hide'); showTab('isi'); window.scrollTo(0, 0);
     } else if (de) {
-      var w = visits.find(function (x) { return x.id === de.dataset.del; });
+      var w = live().find(function (x) { return x.id === de.dataset.del; });
       if (w && confirm('Hapus laporan ' + w.name + ' (' + VH.fmtDate(w.date) + ')?')) {
-        visits = visits.filter(function (x) { return x !== w; }); store(K_VISITS, visits); updCount(); renderList();
+        w.deleted = true; w.upd = Math.max(Date.now(), stamp(w) + 1); w.dirty = true; store(K_VISITS, visits); updCount(); renderList(); sync();
       }
     }
   });
@@ -367,6 +368,7 @@
 
   /* ---------- pengaturan ---------- */
   function renderSet() {
+    renderSync();
     var s = stores(), d = s.filter(function (x) { return x[3]; }).length, so = s.filter(function (x) { return x[4]; }).length;
     $('srcInfo').textContent = 'Sumber: ' + srcName() + (master ? ' (diunggah ' + new Date(master.at).toLocaleString('id-ID') + ')' : ' (bawaan)') +
       ' · ' + s.length + ' toko · ' + d + ' punya Display · ' + so + ' punya Sellout.';
@@ -403,22 +405,121 @@
   });
   $('resetMaster').onclick = function () { if (confirm('Kembali ke data bawaan?')) { master = null; localStorage.removeItem(K_MASTER); renderSet(); } };
   $('backup').onclick = function () {
-    download(new Blob([JSON.stringify({ app: 'visit-harian', visits: visits }, null, 1)], { type: 'application/json' }), 'cadangan-visit-' + VH.todayStr() + '.json');
+    download(new Blob([JSON.stringify({ app: 'visit-harian', visits: live() }, null, 1)], { type: 'application/json' }), 'cadangan-visit-' + VH.todayStr() + '.json');
   };
   $('restore').addEventListener('change', function () {
     var f = this.files[0]; this.value = ''; if (!f) return;
     f.text().then(function (t) {
       var j = JSON.parse(t), add = (j.visits || []).filter(function (v) { return v && v.id && !visits.some(function (x) { return x.id === v.id; }); });
-      visits = visits.concat(add); store(K_VISITS, visits); updCount(); toast(add.length + ' laporan dipulihkan.');
+      add.forEach(function (v) { v.upd = Date.now(); v.dirty = true; }); visits = visits.concat(add); store(K_VISITS, visits); updCount(); sync(); toast(add.length + ' laporan dipulihkan.');
     }).catch(function () { alert('File cadangan tidak valid.'); });
   });
+
+  /* ---------- database online (Google Sheet lewat Apps Script) ----------
+   * Laporan tetap disimpan di HP dulu (bisa offline), lalu dikirim ke server.
+   * Server mengembalikan semua laporan; versi yang "upd"-nya lebih baru yang dipakai. */
+  var K_SYNC = 'vh_sync_v1', sy = load(K_SYNC, { url: '', key: '', last: 0, err: '' });
+  var syncing = false, syncAgain = false;
+  function stamp(v) { return Number(v.upd) || Date.parse(v.savedAt || '') || 0; }
+  function pending() { return visits.filter(function (v) { return v.dirty; }); }
+  function syncOn() { return !!(sy.url && sy.key); }
+  function syncUi(msg) {
+    var p = pending().length, t;
+    if (!syncOn()) t = 'Database online belum dipasang — laporan hanya ada di perangkat ini.';
+    else if (msg) t = msg;
+    else if (sy.err) t = '⚠ Belum tersinkron: ' + sy.err + (p ? ' · ' + p + ' laporan menunggu dikirim.' : '');
+    else t = '✓ Tersinkron ' + (sy.last ? new Date(sy.last).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : '-') + (p ? ' · ' + p + ' laporan menunggu dikirim.' : '');
+    ['syncSt', 'syInfo'].forEach(function (id) { var e = $(id); if (e) { e.textContent = t; e.classList.toggle('warn', !!sy.err && syncOn()); } });
+  }
+  function merge(list) {
+    var n = 0;
+    (list || []).forEach(function (sv) {
+      if (!sv || !sv.id) return;
+      delete sv.dirty;
+      var i = visits.findIndex(function (x) { return x.id === sv.id; });
+      if (i < 0) { visits.push(sv); n++; }
+      else if (!visits[i].dirty && stamp(sv) > stamp(visits[i])) { visits[i] = sv; n++; }
+    });
+    return n;
+  }
+  function sync(manual) {
+    if (!syncOn()) { syncUi(); if (manual) toast('Isi alamat server dan kunci dulu.'); return Promise.resolve(false); }
+    if (syncing) { syncAgain = true; return Promise.resolve(false); }
+    syncing = true; syncUi('Menyinkronkan…');
+    var push = pending().map(function (v) { var c = Object.assign({}, v); delete c.dirty; return c; });
+    return fetch(sy.url, { method: 'POST', body: JSON.stringify({ key: sy.key, push: push }), redirect: 'follow' })
+      .then(function (r) { return r.text(); })
+      .then(function (t) {
+        var j; try { j = JSON.parse(t); } catch (e) { throw new Error('jawaban server tidak dikenali — cek alamat Web App dan aksesnya "Siapa saja"'); }
+        if (!j.ok) throw new Error(j.error || 'server menolak');
+        push.forEach(function (p) { var l = visits.find(function (x) { return x.id === p.id; }); if (l && stamp(l) === stamp(p)) delete l.dirty; });
+        var n = merge(j.visits); store(K_VISITS, visits);
+        sy.last = Date.now(); sy.err = ''; store(K_SYNC, sy);
+        if (n) { updCount(); if ($('tab-simpan').classList.contains('on')) renderList(); }
+        if (manual) toast('Sinkron selesai' + (push.length ? ', ' + push.length + ' dikirim' : '') + (n ? ', ' + n + ' diterima' : '') + '.');
+        return true;
+      })
+      .catch(function (e) {
+        sy.err = navigator.onLine === false ? 'sedang offline' : (/fetch|network/i.test(e.message) ? 'tidak bisa menghubungi server' : e.message);
+        store(K_SYNC, sy); if (manual) toast('Gagal sinkron: ' + sy.err);
+        return false;
+      })
+      .then(function (ok) {
+        syncing = false; syncUi();
+        if (syncAgain) { syncAgain = false; return sync(false); }
+        return ok;
+      });
+  }
+  function setSync(url, key) {
+    url = (url || '').trim(); key = (key || '').trim();
+    if (url && !/^https:\/\/script\.google(usercontent)?\.com\/.+/.test(url)) { alert('Alamat harus URL Web App Apps Script (https://script.google.com/macros/s/…/exec).'); return false; }
+    var changed = url !== sy.url;
+    sy.url = url; sy.key = key; sy.err = '';
+    store(K_SYNC, sy);
+    if (changed && url) { visits.forEach(function (v) { v.dirty = true; }); store(K_VISITS, visits); }   // server baru: kirim semua laporan
+    return true;
+  }
+  function renderSync() { $('syUrl').value = sy.url; $('syKey').value = sy.key; $('syOff').classList.toggle('hide', !syncOn()); $('syLink').classList.toggle('hide', !syncOn()); syncUi(); }
+  $('sySave').onclick = function () {
+    if (!$('syUrl').value.trim() || !$('syKey').value.trim()) { toast('Isi alamat dan kunci.'); return; }
+    if (setSync($('syUrl').value, $('syKey').value)) { renderSync(); sync(true); }
+  };
+  $('syNow').onclick = function () { sync(true); };
+  $('syGen').onclick = function () {
+    var a = new Uint8Array(12); crypto.getRandomValues(a);
+    var k = Array.prototype.map.call(a, function (b) { return 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]; }).join('').replace(/(.{4})(?!$)/g, '$1-');
+    $('syKey').value = k; $('syKey').type = 'text';
+    if (navigator.clipboard) navigator.clipboard.writeText(k).then(function () { toast('Kunci dibuat & disalin. Tempel ke KUNCI di Code.gs.'); }, function () {});
+  };
+  $('syShow').onclick = function () { var k = $('syKey'); k.type = k.type === 'password' ? 'text' : 'password'; };
+  $('syOff').onclick = function () {
+    if (!confirm('Putuskan perangkat ini dari database online? Laporan di perangkat ini tetap ada.')) return;
+    sy = { url: '', key: '', last: 0, err: '' }; store(K_SYNC, sy); renderSync();
+  };
+  $('syLink').onclick = function () {
+    var link = location.origin + location.pathname + '#sambung=' + encodeURIComponent(btoa(JSON.stringify({ u: sy.url, k: sy.key })));
+    var done = function () { toast('Tautan disalin. Kirim ke perangkat lain (mis. WA ke diri sendiri) lalu buka di sana.'); };
+    if (navigator.share) navigator.share({ title: 'Sambungkan Laporan Visit Harian', url: link }).catch(function () {});
+    else if (navigator.clipboard) navigator.clipboard.writeText(link).then(done, function () { prompt('Salin tautan ini:', link); });
+    else prompt('Salin tautan ini:', link);
+  };
+  (function fromHash() {   // tautan "#sambung=…" dari perangkat lain
+    var m = /[#&]sambung=([^&]+)/.exec(location.hash); if (!m) return;
+    history.replaceState(null, '', location.pathname + location.search);
+    try {
+      var c = JSON.parse(atob(decodeURIComponent(m[1])));
+      if (c.u && c.k && confirm('Sambungkan perangkat ini ke database online laporan visit?')) { setSync(c.u, c.k); toast('Tersambung. Mengambil laporan…'); }
+    } catch (e) { alert('Tautan sambung tidak valid.'); }
+  })();
+  window.addEventListener('online', function () { sync(); });
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') sync(); });
 
   /* ---------- mulai ---------- */
   renderFl([]);
   var dr = load(K_DRAFT, null);
   if (dr && dr.date) { fillForm(Object.assign(VH.emptyVisit(), dr)); editingId = dr.editingId || null; if (!editingId && dr.draftDay !== VH.todayStr()) $("date").value = VH.todayStr(); if (editingId) $('editBanner').classList.remove('hide'); }
   else $('date').value = VH.todayStr();
-  updCount();
+  updCount(); sync();
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(function () {});
 
   window.VH_APP = { visits: function () { return visits; }, readForm: readForm, pick: pick };

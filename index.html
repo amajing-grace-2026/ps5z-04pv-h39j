@@ -113,12 +113,38 @@
         </label>
       </div>
       <div class="row"><button class="primary" id="dlBtn">Download Excel tanggal ini</button><span id="listInfo" class="muted small"></span></div>
+      <p class="small muted" id="syncSt"></p>
     </div>
     <div id="list"></div>
   </section>
 
   <!-- ============ PENGATURAN ============ -->
   <section id="tab-set" class="tab">
+    <div class="card">
+      <h2>Database online (Google Sheet)</h2>
+      <p class="small muted">Supaya laporan yang sama muncul di HP dan laptop. Laporan tetap tersimpan di perangkat dulu (bisa offline), lalu dikirim otomatis begitu ada internet.</p>
+      <label>Alamat Web App <input id="syUrl" type="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></label>
+      <label>Kunci <span class="row"><input id="syKey" type="password" autocomplete="off" spellcheck="false" style="flex:1"><button class="sm" type="button" id="syShow">Lihat</button><button class="sm" type="button" id="syGen">Buat kunci acak</button></span></label>
+      <div class="row">
+        <button class="primary" id="sySave">Simpan &amp; sinkron</button>
+        <button id="syNow">Sinkron sekarang</button>
+        <button id="syLink">Kirim tautan ke perangkat lain</button>
+        <button class="sm danger" id="syOff">Putuskan</button>
+      </div>
+      <p class="small muted" id="syInfo"></p>
+      <details>
+        <summary>Cara pasang server (sekali saja, ±5 menit)</summary>
+        <ol class="small">
+          <li>Buka <a href="https://sheets.new" target="_blank" rel="noopener">sheets.new</a> → beri nama, mis. <b>Database Visit Harian</b>.</li>
+          <li>Menu <b>Ekstensi → Apps Script</b>. Hapus isi <b>Code.gs</b>, lalu tempel isi <a href="https://github.com/amajing-grace-2026/ps5z-04pv-h39j/blob/main/apps-script/Code.gs" target="_blank" rel="noopener">Code.gs ini</a> (pakai tombol salin di kanan atas).</li>
+          <li>Klik <b>Buat kunci acak</b> di atas (otomatis tersalin), lalu ganti <code>GANTI-DENGAN-KUNCI-RAHASIA</code> di Code.gs dengan kunci itu. Simpan (ikon disket).</li>
+          <li><b>Terapkan → Deployment baru</b> → ikon roda gigi → <b>Aplikasi web</b>. Jalankan sebagai: <b>Saya</b>. Yang memiliki akses: <b>Siapa saja</b>. Klik Terapkan, izinkan akses akun Google kamu.</li>
+          <li>Salin <b>URL aplikasi web</b> (berakhiran <code>/exec</code>), tempel di kolom Alamat di atas, lalu <b>Simpan &amp; sinkron</b>.</li>
+          <li>Di perangkat lain: klik <b>Kirim tautan ke perangkat lain</b> di sini, buka tautannya di HP/laptop itu — langsung tersambung.</li>
+        </ol>
+        <p class="small muted">Data tersimpan di Google Drive kamu sendiri, sheet "Visit". Kolom "Data lengkap" jangan diedit manual. Tanpa kunci yang benar, server menolak semua permintaan.</p>
+      </details>
+    </div>
     <div class="card">
       <h2>Data Display &amp; Sellout</h2>
       <p class="small muted" id="srcInfo"></p>
@@ -133,7 +159,7 @@
     </div>
     <div class="card">
       <h2>Cadangan</h2>
-      <p class="small muted">Laporan disimpan di browser HP/laptop ini. Buat cadangan kalau mau pindah perangkat.</p>
+      <p class="small muted">Cadangan manual semua laporan di perangkat ini (berguna kalau belum pakai database online).</p>
       <div class="row">
         <button id="backup">Download cadangan (.json)</button>
         <label class="filebtn">Pulihkan dari cadangan<input type="file" id="restore" accept=".json"></label>
